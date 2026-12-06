@@ -4,7 +4,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="UFC Edge | Predictions", page_icon="🎯", layout="wide")
+st.set_page_config(page_title="Fight Predictions", page_icon="🎯", layout="wide")
 
 DATA_BASE = "https://raw.githubusercontent.com/Sam-Armstrong/UFC-Almanac/main/data"
 RESULTS_URL = f"{DATA_BASE}/FightResults.csv"
@@ -22,9 +22,9 @@ st.markdown("""
 [data-testid="stMetric"] { background:#151d26; border:1px solid #2b3541; border-radius:10px; padding:12px 15px; }
 </style>
 <div class="pr-hero">
- <div class="pr-kicker">UFC Edge · Fight forecasts</div>
+ <div class="pr-kicker">Fight forecasts</div>
  <div class="pr-title">PREDICTIONS</div>
- <div class="pr-sub">Winner probabilities, method-of-victory estimates and round-duration forecasts from the existing UFC Edge models.</div>
+ <div class="pr-sub">Winner probabilities, method-of-victory estimates and round-duration forecasts from the prediction models.</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -184,4 +184,4 @@ with st.expander("Model validation context"):
         if method_info:
             st.write(f"Method model: {'Passed benchmark' if method_info.get('passed') else 'Experimental / benchmark not passed' if method_info.get('available') else method_info.get('reason', 'Unavailable')}")
 
-st.warning("UFC Edge is a research model. Method and round markets remain experimental unless they pass their untouched chronological benchmark checks.")
+st.warning("This is a research model. Method and round markets remain experimental unless they pass their untouched chronological benchmark checks.")
