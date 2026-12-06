@@ -28,6 +28,9 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+from ufc_theme import apply_theme
+apply_theme()
+
 @st.cache_data(ttl=30 * 60, show_spinner=False)
 def load_cards():
     response = requests.get(SCOREBOARD_URL, headers={"User-Agent": "Mozilla/5.0 UFC-Edge/1.0"}, timeout=25)
