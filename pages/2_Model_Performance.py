@@ -9,19 +9,10 @@ DATA = Path(__file__).resolve().parents[1] / "data"
 HISTORY = DATA / "ufc_prediction_history.csv"
 
 st.markdown("""
-<style>
-.stApp { background:#090d12; color:#edf1f5; }
-.block-container { max-width:1400px; padding-top:1.4rem; }
-.mp-hero { padding:24px 28px; border:1px solid #303b48; border-radius:16px; background:linear-gradient(110deg,#1a2531,#10161e 70%); margin-bottom:20px; }
-.mp-kicker { color:#f07845; font-size:.72rem; letter-spacing:.16em; font-weight:800; text-transform:uppercase; }
-.mp-title { color:#fff; font-size:2.35rem; font-weight:850; letter-spacing:-.05em; margin:.25rem 0; }
-.mp-sub { color:#aab5c1; }
-[data-testid="stMetric"] { background:#151d26; border:1px solid #2b3541; border-radius:10px; padding:12px 15px; }
-</style>
 <div class="mp-hero">
- <div class="mp-kicker">Model transparency</div>
+ <div class="mp-kicker">RESULTS & TRACKING</div>
  <div class="mp-title">MODEL PERFORMANCE</div>
- <div class="mp-sub">Track what the models predicted, what happened, and whether priced selections would have made a profit.</div>
+ <div class="mp-sub">Review prediction accuracy, event results and recorded betting performance.</div>
 </div>
 """, unsafe_allow_html=True)
 
