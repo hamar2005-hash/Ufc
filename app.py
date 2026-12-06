@@ -938,7 +938,7 @@ if st.session_state.get("ufc_trained"):
             else:
                 st.info(f"Over/under {_line}: {_rm.get('reason', 'Model has not trained yet.')}")
     
-        if not st.session_state.get("ufc_aux_trained"):
+    if not st.session_state.get("ufc_aux_trained"):
         if st.button("Train method and round models", key="train_ufc_aux_models"):
             try:
                 _aux_stats = load_dataset(DATA_FILES["Fight statistics"])
