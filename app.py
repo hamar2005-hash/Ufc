@@ -23,7 +23,6 @@ st.markdown("""
 from ufc_theme import apply_theme
 apply_theme()
 
-st.markdown('<style>[data-testid="stAppViewContainer"] { background: transparent !important; }</style>', unsafe_allow_html=True)
 
 st.caption("Your home for upcoming cards and strongest picks. Open Fight Centre for detailed scouting, Predictions for full model forecasts, and Model Performance for the live results ledger.")
 
