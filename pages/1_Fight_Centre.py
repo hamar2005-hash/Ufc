@@ -30,6 +30,9 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+from ufc_theme import apply_theme
+apply_theme()
+
 @st.cache_data(ttl=6 * 60 * 60, show_spinner=False)
 def load_csv(url):
     import requests
