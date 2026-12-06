@@ -4,7 +4,7 @@ import unicodedata
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="UFC Edge | Fight Centre", page_icon="🥊", layout="wide")
+st.set_page_config(page_title="Fight Centre", page_icon="🥊", layout="wide")
 
 DATA_BASE = "https://raw.githubusercontent.com/Sam-Armstrong/UFC-Almanac/main/data"
 DATA_FILES = {
@@ -24,7 +24,7 @@ st.markdown("""
 [data-testid="stMetric"] { background:#151d26; border:1px solid #2b3541; border-radius:10px; padding:12px 15px; }
 </style>
 <div class="fc-hero">
- <div class="fc-kicker">UFC Edge · Fight intelligence</div>
+ <div class="fc-kicker">Fight intelligence</div>
  <div class="fc-title">FIGHT CENTRE</div>
  <div class="fc-sub">A data-led scouting room for fighter profiles, recent form and stylistic matchups.</div>
 </div>
