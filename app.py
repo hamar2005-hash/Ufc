@@ -810,134 +810,135 @@ if st.session_state.get("ufc_trained"):
     m3.metric("Brier score", f"{metrics['brier']:.3f}", f"{metrics['brier']-metrics['baseline_brier']:+.3f} vs baseline")
     m4.metric("Test fights", f"{metrics['test_fights']:,}")
     st.caption(f"Training: {metrics['train_fights']:,} fights ({metrics['train_start']} to {metrics['train_end']}) · Calibration: {metrics['calibration_fights']:,} ({metrics['calibration_start']} to {metrics['calibration_end']}) · Untouched test: {metrics['test_fights']:,} ({metrics['test_start']} to {metrics['test_end']}). Splits use whole event dates. Lower log loss and Brier score are better.")
-    st.subheader("Benchmark comparison")
-    st.caption("All rows are evaluated on the same untouched test events. Elo-only converts the pre-fight Elo difference directly into a probability; the prior baseline predicts the training-set class rate.")
-    benchmark = pd.DataFrame([
-        {"Model": "Full calibrated model", "Accuracy %": metrics["accuracy"] * 100,
-         "Balanced accuracy %": metrics["balanced_accuracy"] * 100,
-         "Log loss": metrics["log_loss"], "Brier": metrics["brier"]},
-        {"Model": "Elo-only benchmark", "Accuracy %": metrics["elo_accuracy"] * 100,
-         "Balanced accuracy %": metrics["elo_balanced_accuracy"] * 100,
-         "Log loss": metrics["elo_log_loss"], "Brier": metrics["elo_brier"]},
-        {"Model": "Training prior baseline", "Accuracy %": metrics["baseline_accuracy"] * 100,
-         "Balanced accuracy %": metrics["baseline_balanced_accuracy"] * 100,
-         "Log loss": metrics["baseline_log_loss"], "Brier": metrics["baseline_brier"]},
-    ])
-    benchmark["Accuracy %"] = benchmark["Accuracy %"].round(1)
-    benchmark["Balanced accuracy %"] = benchmark["Balanced accuracy %"].round(1)
-    benchmark["Log loss"] = benchmark["Log loss"].round(3)
-    benchmark["Brier"] = benchmark["Brier"].round(3)
-    st.dataframe(benchmark, width="stretch", hide_index=True)
-    # Reliability diagnostics use the untouched test predictions returned by training.
-    _test_probabilities = metrics.get("test_probabilities", [])
-    _test_targets = metrics.get("test_targets", [])
-    if len(_test_probabilities) == len(_test_targets) and len(_test_targets):
-        _calibration_frame = pd.DataFrame({
-            "predicted_probability": _test_probabilities,
-            "actual": _test_targets,
-        })
-        _calibration_frame["Confidence band"] = pd.cut(
-            _calibration_frame["predicted_probability"],
-            bins=[0, .5, .6, .7, .8, .9, 1.000001],
-            labels=["Below 50%", "50-60%", "60-70%", "70-80%", "80-90%", "90%+"],
-            include_lowest=True,
-        )
-        _calibration_table = _calibration_frame.groupby("Confidence band", observed=False).agg(
-            Fights=("actual", "size"),
-            **{"Average predicted %": ("predicted_probability", lambda x: x.mean() * 100),
-               "Actual win %": ("actual", lambda x: x.mean() * 100)},
-        ).reset_index()
-        st.subheader("Confidence calibration")
-        st.caption("A 70% prediction should win about 70% of the time over a sufficiently large sample. These are out-of-sample diagnostics, not guarantees.")
-        st.dataframe(_calibration_table.round(1), width="stretch", hide_index=True)
-    else:
-        st.info("Confidence-band calibration will appear after the model is retrained with test-probability reporting.")
-
-    st.caption(f"Selected model: logistic regression C={metrics.get('selected_c', 0.5):g}. {metrics.get('selection_reason', 'Candidate settings were compared chronologically.') } The final test period remains untouched.")
-    if metrics.get("candidate_comparison"):
-        _candidate_table = pd.DataFrame(metrics["candidate_comparison"])
-        _candidate_table = _candidate_table.rename(columns={
-            "C": "Regularisation C",
-            "calibration_brier": "Calibration Brier",
-            "calibration_log_loss": "Calibration log loss",
-        })
-        for _metric_col in ("Calibration Brier", "Calibration log loss"):
-            _candidate_table[_metric_col] = _candidate_table[_metric_col].round(4)
-        st.dataframe(_candidate_table, width="stretch", hide_index=True)
-    with st.expander("Raw vs calibrated probability comparison"):
-        raw_a, raw_b, raw_c = st.columns(3)
-        raw_a.metric("Raw Brier", f"{metrics['raw_brier']:.3f}")
-        raw_b.metric("Calibrated Brier", f"{metrics['brier']:.3f}", f"{metrics['brier']-metrics['raw_brier']:+.3f}")
-        raw_c.metric("Raw log loss", f"{metrics['raw_log_loss']:.3f}")
-    st.subheader("Calibration")
-    st.write("Compare predicted win probabilities with observed holdout outcomes.")
-    if metrics.get("calibration"):
-        cal = pd.DataFrame(metrics["calibration"])
-        cal["predicted"] = (cal["predicted"] * 100).round(1)
-        cal["observed"] = (cal["observed"] * 100).round(1)
-        st.dataframe(cal.rename(columns={"band": "Probability band", "fights": "Fights", "predicted": "Predicted %", "observed": "Observed %"}), width="stretch", hide_index=True)
-
-    st.subheader("Confidence-threshold backtest")
-    st.caption("Accuracy and share of unseen test fights selected at each minimum confidence. This is not a profit/ROI test because historical bookmaker odds are not included.")
-    if metrics.get("thresholds"):
-        threshold_table = pd.DataFrame(metrics["thresholds"])
-        threshold_table["threshold"] = (threshold_table["threshold"] * 100).round(0).astype(int).astype(str) + "%"
-        threshold_table["coverage"] = (threshold_table["coverage"] * 100).round(1)
-        threshold_table["accuracy"] = (threshold_table["accuracy"] * 100).round(1)
-        st.dataframe(threshold_table.rename(columns={"threshold": "Minimum confidence", "fights": "Selected fights", "coverage": "Coverage %", "accuracy": "Accuracy %"}), width="stretch", hide_index=True)
-    else:
-        st.info("No test fights met the selected confidence thresholds.")
-
-    st.subheader("Historical holdout simulation")
-    if metrics.get("temporal"):
-        temporal = pd.DataFrame(metrics["temporal"])
-        temporal["accuracy"] = (temporal["accuracy"] * 100).round(1)
-        st.dataframe(temporal.rename(columns={"period": "Time block", "fights": "Fights", "accuracy": "Accuracy %", "start": "From", "end": "To"}), width="stretch", hide_index=True)
-
-    st.subheader("Performance by weight class")
-    if metrics.get("division_available"):
-        div = pd.DataFrame(metrics["division"])
-        div["accuracy"] = (div["accuracy"] * 100).round(1)
-        st.dataframe(div.rename(columns={"division": "Division", "fights": "Fights", "accuracy": "Accuracy %"}), width="stretch", hide_index=True)
-    else:
-        st.info("The current results feed does not include weight class. A reliable bout-to-division mapping is needed before calculating division accuracy.")
-
-    st.subheader("Method-of-victory model")
-    _aux_metrics = st.session_state.get("ufc_aux_metrics", {})
-    _method_metrics = _aux_metrics.get("method", {})
-    if _method_metrics.get("available"):
-        _method_status = "Passed benchmark" if _method_metrics.get("passed") else "Experimental · benchmark not passed"
-        st.metric("Method model status", _method_status)
-        _mc1, _mc2, _mc3, _mc4 = st.columns(4)
-        _mc1.metric("Holdout accuracy", f"{_method_metrics['accuracy']*100:.1f}%")
-        _mc2.metric("Balanced accuracy", f"{_method_metrics['balanced_accuracy']*100:.1f}%")
-        _mc3.metric("Log loss", f"{_method_metrics['log_loss']:.3f}", f"{_method_metrics['log_loss']-_method_metrics['baseline_log_loss']:+.3f} vs prior")
-        _mc4.metric("Test fights", f"{_method_metrics['test_fights']:,}")
-        st.caption(f"Multiclass Brier {_method_metrics.get('brier', float('nan')):.3f} · log loss {_method_metrics['log_loss']:.3f} vs prior {_method_metrics['baseline_log_loss']:.3f}. Chronological test period: {_method_metrics['test_start']} to {_method_metrics['test_end']}. Classes: KO/TKO, submission and decision. Probabilities are calibrated on the earlier calibration period, never the final test period.")
-        if not _method_metrics.get("passed"):
-            st.warning("Method probabilities are displayed for research, but this model has not passed both baseline checks. Do not treat its most likely method as a betting edge.")
-    else:
-        st.info(_method_metrics.get("reason", "Method model has not trained yet."))
-
-    st.subheader("Over/under rounds model")
-    _round_metrics = _aux_metrics.get("rounds", {})
-    for _line in ("1.5", "2.5"):
-        _rm = _round_metrics.get(_line, {})
-        if _rm.get("available"):
-            _round_status = "Passed benchmark" if _rm.get("passed") else "Experimental · benchmark not passed"
-            st.markdown(f"**Over/Under {_line} rounds · {_round_status}**")
-            _rc1, _rc2, _rc3, _rc4 = st.columns(4)
-            _rc1.metric("Holdout accuracy", f"{_rm['accuracy']*100:.1f}%")
-            _rc2.metric("Balanced accuracy", f"{_rm['balanced_accuracy']*100:.1f}%")
-            _rc3.metric("Brier score", f"{_rm['brier']:.3f}", f"{_rm['brier']-_rm['baseline_brier']:+.3f} vs prior")
-            _rc4.metric("Test fights", f"{_rm['test_fights']:,}")
-            st.caption(f"Log loss {_rm['log_loss']:.3f} vs prior {_rm['baseline_log_loss']:.3f} · test period {_rm['test_start']} to {_rm['test_end']}. Round duration is trained from the recorded elapsed fight time.")
-            if not _rm.get("passed"):
-                st.warning(f"Over/under {_line} probabilities are experimental because they did not beat the prior baseline on both log loss and balanced accuracy.")
+    with st.expander("Advanced model diagnostics", expanded=False):
+        st.subheader("Benchmark comparison")
+        st.caption("All rows are evaluated on the same untouched test events. Elo-only converts the pre-fight Elo difference directly into a probability; the prior baseline predicts the training-set class rate.")
+        benchmark = pd.DataFrame([
+            {"Model": "Full calibrated model", "Accuracy %": metrics["accuracy"] * 100,
+             "Balanced accuracy %": metrics["balanced_accuracy"] * 100,
+             "Log loss": metrics["log_loss"], "Brier": metrics["brier"]},
+            {"Model": "Elo-only benchmark", "Accuracy %": metrics["elo_accuracy"] * 100,
+             "Balanced accuracy %": metrics["elo_balanced_accuracy"] * 100,
+             "Log loss": metrics["elo_log_loss"], "Brier": metrics["elo_brier"]},
+            {"Model": "Training prior baseline", "Accuracy %": metrics["baseline_accuracy"] * 100,
+             "Balanced accuracy %": metrics["baseline_balanced_accuracy"] * 100,
+             "Log loss": metrics["baseline_log_loss"], "Brier": metrics["baseline_brier"]},
+        ])
+        benchmark["Accuracy %"] = benchmark["Accuracy %"].round(1)
+        benchmark["Balanced accuracy %"] = benchmark["Balanced accuracy %"].round(1)
+        benchmark["Log loss"] = benchmark["Log loss"].round(3)
+        benchmark["Brier"] = benchmark["Brier"].round(3)
+        st.dataframe(benchmark, width="stretch", hide_index=True)
+        # Reliability diagnostics use the untouched test predictions returned by training.
+        _test_probabilities = metrics.get("test_probabilities", [])
+        _test_targets = metrics.get("test_targets", [])
+        if len(_test_probabilities) == len(_test_targets) and len(_test_targets):
+            _calibration_frame = pd.DataFrame({
+                "predicted_probability": _test_probabilities,
+                "actual": _test_targets,
+            })
+            _calibration_frame["Confidence band"] = pd.cut(
+                _calibration_frame["predicted_probability"],
+                bins=[0, .5, .6, .7, .8, .9, 1.000001],
+                labels=["Below 50%", "50-60%", "60-70%", "70-80%", "80-90%", "90%+"],
+                include_lowest=True,
+            )
+            _calibration_table = _calibration_frame.groupby("Confidence band", observed=False).agg(
+                Fights=("actual", "size"),
+                **{"Average predicted %": ("predicted_probability", lambda x: x.mean() * 100),
+                   "Actual win %": ("actual", lambda x: x.mean() * 100)},
+            ).reset_index()
+            st.subheader("Confidence calibration")
+            st.caption("A 70% prediction should win about 70% of the time over a sufficiently large sample. These are out-of-sample diagnostics, not guarantees.")
+            st.dataframe(_calibration_table.round(1), width="stretch", hide_index=True)
         else:
-            st.info(f"Over/under {_line}: {_rm.get('reason', 'Model has not trained yet.')}")
-
-    if not st.session_state.get("ufc_aux_trained"):
+            st.info("Confidence-band calibration will appear after the model is retrained with test-probability reporting.")
+    
+        st.caption(f"Selected model: logistic regression C={metrics.get('selected_c', 0.5):g}. {metrics.get('selection_reason', 'Candidate settings were compared chronologically.') } The final test period remains untouched.")
+        if metrics.get("candidate_comparison"):
+            _candidate_table = pd.DataFrame(metrics["candidate_comparison"])
+            _candidate_table = _candidate_table.rename(columns={
+                "C": "Regularisation C",
+                "calibration_brier": "Calibration Brier",
+                "calibration_log_loss": "Calibration log loss",
+            })
+            for _metric_col in ("Calibration Brier", "Calibration log loss"):
+                _candidate_table[_metric_col] = _candidate_table[_metric_col].round(4)
+            st.dataframe(_candidate_table, width="stretch", hide_index=True)
+        with st.expander("Raw vs calibrated probability comparison"):
+            raw_a, raw_b, raw_c = st.columns(3)
+            raw_a.metric("Raw Brier", f"{metrics['raw_brier']:.3f}")
+            raw_b.metric("Calibrated Brier", f"{metrics['brier']:.3f}", f"{metrics['brier']-metrics['raw_brier']:+.3f}")
+            raw_c.metric("Raw log loss", f"{metrics['raw_log_loss']:.3f}")
+        st.subheader("Calibration")
+        st.write("Compare predicted win probabilities with observed holdout outcomes.")
+        if metrics.get("calibration"):
+            cal = pd.DataFrame(metrics["calibration"])
+            cal["predicted"] = (cal["predicted"] * 100).round(1)
+            cal["observed"] = (cal["observed"] * 100).round(1)
+            st.dataframe(cal.rename(columns={"band": "Probability band", "fights": "Fights", "predicted": "Predicted %", "observed": "Observed %"}), width="stretch", hide_index=True)
+    
+        st.subheader("Confidence-threshold backtest")
+        st.caption("Accuracy and share of unseen test fights selected at each minimum confidence. This is not a profit/ROI test because historical bookmaker odds are not included.")
+        if metrics.get("thresholds"):
+            threshold_table = pd.DataFrame(metrics["thresholds"])
+            threshold_table["threshold"] = (threshold_table["threshold"] * 100).round(0).astype(int).astype(str) + "%"
+            threshold_table["coverage"] = (threshold_table["coverage"] * 100).round(1)
+            threshold_table["accuracy"] = (threshold_table["accuracy"] * 100).round(1)
+            st.dataframe(threshold_table.rename(columns={"threshold": "Minimum confidence", "fights": "Selected fights", "coverage": "Coverage %", "accuracy": "Accuracy %"}), width="stretch", hide_index=True)
+        else:
+            st.info("No test fights met the selected confidence thresholds.")
+    
+        st.subheader("Historical holdout simulation")
+        if metrics.get("temporal"):
+            temporal = pd.DataFrame(metrics["temporal"])
+            temporal["accuracy"] = (temporal["accuracy"] * 100).round(1)
+            st.dataframe(temporal.rename(columns={"period": "Time block", "fights": "Fights", "accuracy": "Accuracy %", "start": "From", "end": "To"}), width="stretch", hide_index=True)
+    
+        st.subheader("Performance by weight class")
+        if metrics.get("division_available"):
+            div = pd.DataFrame(metrics["division"])
+            div["accuracy"] = (div["accuracy"] * 100).round(1)
+            st.dataframe(div.rename(columns={"division": "Division", "fights": "Fights", "accuracy": "Accuracy %"}), width="stretch", hide_index=True)
+        else:
+            st.info("The current results feed does not include weight class. A reliable bout-to-division mapping is needed before calculating division accuracy.")
+    
+        st.subheader("Method-of-victory model")
+        _aux_metrics = st.session_state.get("ufc_aux_metrics", {})
+        _method_metrics = _aux_metrics.get("method", {})
+        if _method_metrics.get("available"):
+            _method_status = "Passed benchmark" if _method_metrics.get("passed") else "Experimental · benchmark not passed"
+            st.metric("Method model status", _method_status)
+            _mc1, _mc2, _mc3, _mc4 = st.columns(4)
+            _mc1.metric("Holdout accuracy", f"{_method_metrics['accuracy']*100:.1f}%")
+            _mc2.metric("Balanced accuracy", f"{_method_metrics['balanced_accuracy']*100:.1f}%")
+            _mc3.metric("Log loss", f"{_method_metrics['log_loss']:.3f}", f"{_method_metrics['log_loss']-_method_metrics['baseline_log_loss']:+.3f} vs prior")
+            _mc4.metric("Test fights", f"{_method_metrics['test_fights']:,}")
+            st.caption(f"Multiclass Brier {_method_metrics.get('brier', float('nan')):.3f} · log loss {_method_metrics['log_loss']:.3f} vs prior {_method_metrics['baseline_log_loss']:.3f}. Chronological test period: {_method_metrics['test_start']} to {_method_metrics['test_end']}. Classes: KO/TKO, submission and decision. Probabilities are calibrated on the earlier calibration period, never the final test period.")
+            if not _method_metrics.get("passed"):
+                st.warning("Method probabilities are displayed for research, but this model has not passed both baseline checks. Do not treat its most likely method as a betting edge.")
+        else:
+            st.info(_method_metrics.get("reason", "Method model has not trained yet."))
+    
+        st.subheader("Over/under rounds model")
+        _round_metrics = _aux_metrics.get("rounds", {})
+        for _line in ("1.5", "2.5"):
+            _rm = _round_metrics.get(_line, {})
+            if _rm.get("available"):
+                _round_status = "Passed benchmark" if _rm.get("passed") else "Experimental · benchmark not passed"
+                st.markdown(f"**Over/Under {_line} rounds · {_round_status}**")
+                _rc1, _rc2, _rc3, _rc4 = st.columns(4)
+                _rc1.metric("Holdout accuracy", f"{_rm['accuracy']*100:.1f}%")
+                _rc2.metric("Balanced accuracy", f"{_rm['balanced_accuracy']*100:.1f}%")
+                _rc3.metric("Brier score", f"{_rm['brier']:.3f}", f"{_rm['brier']-_rm['baseline_brier']:+.3f} vs prior")
+                _rc4.metric("Test fights", f"{_rm['test_fights']:,}")
+                st.caption(f"Log loss {_rm['log_loss']:.3f} vs prior {_rm['baseline_log_loss']:.3f} · test period {_rm['test_start']} to {_rm['test_end']}. Round duration is trained from the recorded elapsed fight time.")
+                if not _rm.get("passed"):
+                    st.warning(f"Over/under {_line} probabilities are experimental because they did not beat the prior baseline on both log loss and balanced accuracy.")
+            else:
+                st.info(f"Over/under {_line}: {_rm.get('reason', 'Model has not trained yet.')}")
+    
+        if not st.session_state.get("ufc_aux_trained"):
         if st.button("Train method and round models", key="train_ufc_aux_models"):
             try:
                 _aux_stats = load_dataset(DATA_FILES["Fight statistics"])
@@ -952,58 +953,9 @@ if st.session_state.get("ufc_trained"):
             except Exception as _aux_train_exc:
                 st.error(f"Method and round model training failed: {_aux_train_exc}")
 
-    st.subheader("Try a matchup")
-    names = sorted(st.session_state["ufc_snapshot"].keys())
-    f1 = st.selectbox("Fighter 1", names, key="ufc_f1")
-    f2 = st.selectbox("Fighter 2", names, index=min(1, max(0, len(names)-1)), key="ufc_f2")
-    if st.button("Predict winner", disabled=(f1 == f2 or not names)):
-        from ufc_model import FEATURES
-        snap = st.session_state["ufc_snapshot"]
-        a, b = snap[f1], snap[f2]
-        feature_row = pd.DataFrame([{key: a[key] - b[key] for key in [
-            "elo", "wins", "losses", "experience", "win_rate",
-            "recent5", "recent10", "streak", "days_since_fight"
-        ]}])
-        feature_row.columns = FEATURES
-        prob = float(st.session_state["ufc_model"].predict_proba(feature_row)[0, 1])
-        chosen = f1 if prob >= 0.5 else f2
-        st.metric("Model lean", chosen, f"{max(prob, 1-prob)*100:.1f}% estimated win probability")
-        st.caption("This is a historical-profile matchup estimate, not a verified upcoming-card prediction. Check current injuries, layoffs, weight changes and bout context separately.")
 else:
     st.info("The model has not been trained in this app yet. Tap the button above once the historical data has loaded.")
 
-
-st.divider()
-st.subheader("6. Model build plan")
-steps = [
-    ("Historical data audit", "Check dates, duplicates, outcomes, missing values and fighter-name consistency.", True),
-    ("Pre-fight feature engineering", "Build fighter records, recent form, method history and prior striking/grappling rates without future-data leakage.", True),
-    ("Winner model", "Train and compare the winner model against chronological Elo and prior baselines.", True),
-    ("Probability calibration", "Evaluate Brier score, log loss and reliability on later unseen events.", True),
-    ("Method model", "Predict KO/TKO, submission or decision from each fighter's previous method and performance profile.", True),
-    ("Round-duration model", "Predict Over/Under 1.5 and 2.5 rounds; higher lines wait for reliable scheduled-round labels.", True),
-    ("Fight-card predictions and tracking", "Show full-card winner, method and round estimates; settle winner, method and round markets with pre-fight odds and one-unit profit tracking.", True),
-]
-for title, detail, complete in steps:
-    icon = "✅" if complete else "◯"
-    st.markdown(f"**{icon} {title}**  \n{detail}")
-
-st.divider()
-st.subheader("7. Model standards")
-left, right = st.columns(2)
-with left:
-    st.markdown("**What we will measure**")
-    st.write("- Chronological holdout accuracy")
-    st.write("- Brier score and log loss")
-    st.write("- Calibration by probability band")
-    st.write("- Performance by division and confidence threshold")
-    st.write("- Separate calibration period before final holdout")
-with right:
-    st.markdown("**Leakage controls**")
-    st.write("- No post-fight stats in pre-fight features")
-    st.write("- No future results in fighter form")
-    st.write("- Test on later events not used for training")
-    st.write("- Keep a permanent prediction history")
 
 st.warning("Research model only. Best Bets require validated model benchmarks, a meaningful edge and positive expected value. Historical results do not guarantee future profit.")
 
