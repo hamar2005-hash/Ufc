@@ -1,4 +1,4 @@
-# UFC Edge
+# UFC Analytics
 
 Standalone UFC prediction and analytics application.
 
