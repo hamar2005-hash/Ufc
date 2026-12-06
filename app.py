@@ -7,7 +7,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="UFC Edge", page_icon="🥊", layout="wide")
+st.set_page_config(page_title="UFC Analytics", page_icon="🥊", layout="wide")
 
 DATA = Path(__file__).resolve().parent / "data"
 DATA.mkdir(exist_ok=True)
@@ -61,8 +61,8 @@ st.markdown("""
 </div>
 <div class="ufc-hero">
   <div class="ufc-kicker">Fight analytics · Research and prediction</div>
-  <div class="ufc-title">🥊 UFC EDGE</div>
-  <div class="ufc-subtitle">Your UFC dashboard for upcoming cards, model picks and fight-night tracking.</div>
+  <div class="ufc-title">🥊 UFC ANALYTICS</div>
+  <div class="ufc-subtitle">Fight intelligence, matchup analysis and fight-night predictions.</div>
 </div>
 """, unsafe_allow_html=True)
 
