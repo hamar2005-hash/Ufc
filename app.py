@@ -189,34 +189,23 @@ try:
             except Exception as _aux_predict_exc:
                 st.caption(f"Method and round predictions are temporarily unavailable: {_aux_predict_exc}")
 
-        _main_col, _event_col = st.columns([1.7, 1], gap="large")
-        with _main_col:
-            with st.container(border=True):
-                st.markdown("**CARD CONFIDENCE**")
-                if not _bout_predictions.empty and "Confidence" in _bout_predictions.columns:
-                    _chart_data = _bout_predictions[["Bout", "Confidence"]].copy()
-                    _chart_data["Confidence"] = pd.to_numeric(_chart_data["Confidence"], errors="coerce")
-                    _chart_data = _chart_data.dropna().sort_values("Confidence", ascending=True)
-                    if not _chart_data.empty:
-                        _chart_data["Fight"] = _chart_data["Bout"].str.replace(" vs ", " / ", regex=False)
-                        st.bar_chart(_chart_data.set_index("Fight")[["Confidence"]], height=290)
-                        st.caption("Model confidence by listed matchup. Confidence is not the same as betting value.")
-                    else:
-                        st.info("Predictions are not available for the listed matchups yet.")
-                else:
-                    st.info("The confidence chart will appear when the winner model and bout list are available.")
-        with _event_col:
-            with st.container(border=True):
-                st.markdown("**NEXT EVENT**")
+        with st.container(border=True):
+            _event_title, _event_date, _event_venue = st.columns([2.2, 1.2, 1.3])
+            with _event_title:
+                st.caption("UPCOMING EVENT")
                 st.markdown(f"### {next_card['name']}")
-                st.markdown(f"**{local_date.strftime('%A, %d %B %Y')}**")
-                st.caption(f"{next_card['venue'] or 'Venue to be confirmed'}")
-                st.divider()
-                _event_metrics = st.columns(2)
-                _event_metrics[0].metric("Bouts listed", len(next_card["bouts"]))
-                _event_metrics[1].metric("Days to go", days_to_go)
-                st.caption("Schedule source: ESPN · Refreshes every 30 minutes")
-
+            with _event_date:
+                st.caption("DATE")
+                st.markdown(f"**{local_date.strftime('%d %B %Y')}**")
+            with _event_venue:
+                st.caption("LOCATION")
+                st.markdown(f"**{next_card['venue'] or 'To be confirmed'}**")
+            st.divider()
+            _event_metrics = st.columns(3)
+            _event_metrics[0].metric("Scheduled bouts", len(next_card["bouts"]))
+            _event_metrics[1].metric("Countdown", f"{days_to_go} days")
+            _event_metrics[2].metric("Forecast status", "Ready" if not _bout_predictions.empty else "Pending")
+            st.caption("Schedule: ESPN · Updated every 30 minutes")
         if next_card["bouts"]:
             st.markdown("**FIGHT CARD**")
             _prediction_lookup = {}
@@ -237,25 +226,30 @@ try:
                 key=lambda item: item["Confidence"] if pd.notna(item["Confidence"]) else -1,
                 reverse=True,
             )
-            _fight_cols = st.columns(2)
-            for _index, _bout in enumerate(next_card["bouts"]):
+            for _bout in next_card["bouts"]:
                 _prediction = _prediction_lookup.get(_bout["Bout"])
-                with _fight_cols[_index % 2]:
-                    with st.container(border=True):
+                with st.container(border=True):
+                    _fighter_a, _versus, _fighter_b, _forecast = st.columns([2, .35, 2, 1.45])
+                    with _fighter_a:
+                        st.caption("RED CORNER")
                         st.markdown(f"**{_bout['Fighter 1']}**")
-                        st.caption("VS")
+                    with _versus:
+                        st.caption(" ")
+                        st.markdown("**VS**")
+                    with _fighter_b:
+                        st.caption("BLUE CORNER")
                         st.markdown(f"**{_bout['Fighter 2']}**")
+                    with _forecast:
                         if _prediction is not None:
                             _winner = _prediction.get("Predicted winner", "—")
                             _confidence = pd.to_numeric(_prediction.get("Confidence"), errors="coerce")
-                            _confidence_label = f"{_confidence:.1f}%" if pd.notna(_confidence) else "—"
-                            st.markdown(f"Model lean: **{_winner}**")
-                            st.progress(float(_confidence) / 100 if pd.notna(_confidence) else 0)
-                            st.caption(f"Confidence {_confidence_label}")
+                            st.caption("MODEL LEAN")
+                            st.markdown(f"**{_winner}**")
+                            st.caption(f"{_confidence:.1f}% confidence" if pd.notna(_confidence) else "Confidence unavailable")
                         else:
-                            st.caption("Prediction pending")
-                        if _bout.get("Weight class"):
-                            st.caption(str(_bout["Weight class"]))
+                            st.caption("Forecast pending")
+                    if _bout.get("Weight class"):
+                        st.caption(str(_bout["Weight class"]))
             _bout_table = pd.DataFrame(next_card["bouts"])
             if not _bout_predictions.empty:
                 _bout_table = _bout_table.merge(
