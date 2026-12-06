@@ -14,19 +14,10 @@ DATA_FILES = {
 }
 
 st.markdown("""
-<style>
-.stApp { background:#090d12; color:#edf1f5; }
-.block-container { max-width:1400px; padding-top:1.4rem; }
-.fc-hero { padding:24px 28px; border:1px solid #303b48; border-radius:16px; background:linear-gradient(110deg,#1a2531,#10161e 70%); margin-bottom:20px; }
-.fc-kicker { color:#f07845; font-size:.72rem; letter-spacing:.16em; font-weight:800; text-transform:uppercase; }
-.fc-title { color:#fff; font-size:2.35rem; font-weight:850; letter-spacing:-.05em; margin:.25rem 0; }
-.fc-sub { color:#aab5c1; }
-[data-testid="stMetric"] { background:#151d26; border:1px solid #2b3541; border-radius:10px; padding:12px 15px; }
-</style>
 <div class="fc-hero">
- <div class="fc-kicker">Fight intelligence</div>
+ <div class="fc-kicker">SCOUTING & MATCHUP ANALYSIS</div>
  <div class="fc-title">FIGHT CENTRE</div>
- <div class="fc-sub">A data-led scouting room for fighter profiles, recent form and stylistic matchups.</div>
+ <div class="fc-sub">Fighter profiles, recent form and statistical comparisons.</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -248,4 +239,4 @@ with s2:
     st.markdown(f"**{fighter_b}** · {count_b} stat records")
     st.dataframe(stats_b, use_container_width=True, hide_index=True)
 
-st.info("Fight Centre uses public historical records and profile statistics. Missing values remain blank rather than being estimated. The existing UFC Edge winner, method and round models remain on the UFC Dashboard and Predictions pages.")
+st.info("Fight Centre uses public historical records and profile statistics. Missing values remain blank rather than being estimated. Winner, method and round forecasts are available on the dashboard and Predictions page.")
