@@ -66,6 +66,9 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+from ufc_theme import apply_theme
+apply_theme()
+
 st.caption("Your home for upcoming cards and strongest picks. Open Fight Centre for detailed scouting, Predictions for full model forecasts, and Model Performance for the live results ledger.")
 
 DATA_BASE = "https://raw.githubusercontent.com/Sam-Armstrong/UFC-Almanac/main/data"
