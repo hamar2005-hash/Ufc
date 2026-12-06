@@ -14,9 +14,9 @@ DATA.mkdir(exist_ok=True)
 
 st.markdown("""
 <div class="ufc-hero">
-  <div class="ufc-kicker">Fight analytics · Research and prediction</div>
-  <div class="ufc-title">UFC ANALYTICS</div>
-  <div class="ufc-subtitle">Fight intelligence, matchup analysis and fight-night predictions.</div>
+  <div class="ufc-kicker">UFC · PERFORMANCE CENTRE</div>
+  <div class="ufc-title">FIGHT DASHBOARD</div>
+  <div class="ufc-subtitle">Upcoming events, model forecasts and performance tracking.</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -156,67 +156,128 @@ try:
 except Exception as _early_train_exc:
     st.caption(f"Some automatic UFC predictions are waiting for historical model data: {_early_train_exc}")
 
-st.subheader("1. Next UFC card")
-st.caption("The selected UFC card stays in place from Monday through Sunday, including after fight time begins. It rolls forward to the next announced card every Monday. The schedule feed refreshes every 30 minutes.")
-if st.button("Refresh upcoming UFC card", key="refresh_ufc_schedule"):
+st.subheader("Upcoming event")
+if st.button("Refresh schedule", key="refresh_ufc_schedule"):
     load_upcoming_ufc_cards.clear()
 try:
     _uk_now = pd.Timestamp.now(tz="Europe/London")
     _week_key = (_uk_now.normalize() - pd.Timedelta(days=_uk_now.weekday())).strftime("%Y-%m-%d")
     upcoming_cards = load_upcoming_ufc_cards(_week_key)
     if not upcoming_cards:
-        st.info("No UFC event is currently listed for this week or a future date. The section will populate automatically when ESPN announces the next card.")
+        st.info("No UFC event is currently listed for this week or a future date.")
     else:
         next_card = upcoming_cards[0]
         local_date = next_card["date"].tz_convert("Europe/London")
         days_to_go = max(0, (local_date.date() - pd.Timestamp.now(tz="Europe/London").date()).days)
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Next event", next_card["name"])
-        c2.metric("Date", local_date.strftime("%a %d %b %Y"))
-        c3.metric("Countdown", f"{days_to_go} days")
-        if next_card["venue"]:
-            st.caption(f"Venue: {next_card['venue']}")
-        if next_card["bouts"]:
-            st.markdown("**Confirmed bouts and predicted winners**")
-            _bout_table = pd.DataFrame(next_card["bouts"])
-            if st.session_state.get("ufc_trained"):
-                from ufc_model import predict_matchups
-                _bout_predictions = predict_matchups(
-                    st.session_state["ufc_model"],
-                    st.session_state["ufc_snapshot"],
+        _bout_predictions = pd.DataFrame()
+        _aux_predictions = pd.DataFrame()
+        if next_card["bouts"] and st.session_state.get("ufc_trained"):
+            from ufc_model import predict_matchups
+            _bout_predictions = predict_matchups(
+                st.session_state["ufc_model"],
+                st.session_state["ufc_snapshot"],
+                next_card["bouts"],
+            )
+        if next_card["bouts"] and st.session_state.get("ufc_aux_trained"):
+            try:
+                from ufc_model import predict_auxiliary_matchups
+                _aux_predictions = predict_auxiliary_matchups(
+                    st.session_state["ufc_aux_models"],
+                    st.session_state["ufc_aux_snapshot"],
                     next_card["bouts"],
                 )
-                if not _bout_predictions.empty:
-                    _bout_table = _bout_table.merge(
-                        _bout_predictions[["Bout", "Predicted winner", "Confidence", "Data warning"]],
-                        on="Bout", how="left",
-                    )
-            if st.session_state.get("ufc_aux_trained"):
-                try:
-                    from ufc_model import predict_auxiliary_matchups
-                    _aux_predictions = predict_auxiliary_matchups(
-                        st.session_state["ufc_aux_models"],
-                        st.session_state["ufc_aux_snapshot"],
-                        next_card["bouts"],
-                    )
-                    if not _aux_predictions.empty:
-                        _aux_columns = [c for c in _aux_predictions.columns if c != "Bout"]
-                        _bout_table = _bout_table.merge(
-                            _aux_predictions[["Bout"] + _aux_columns],
-                            on="Bout", how="left",
-                        )
-                except Exception as _aux_predict_exc:
-                    st.caption(f"Method and round predictions are temporarily unavailable: {_aux_predict_exc}")
-            st.dataframe(_bout_table, width="stretch", hide_index=True)
-            st.caption("Method probabilities and Over/Under 1.5 and 2.5 rounds are produced by separate models. Higher round lines are withheld until the historical feed provides reliable scheduled-round information. Check the validation section below before relying on experimental outputs.")
-            if st.session_state.get("ufc_trained") and "_bout_predictions" in locals():
+            except Exception as _aux_predict_exc:
+                st.caption(f"Method and round predictions are temporarily unavailable: {_aux_predict_exc}")
+
+        _main_col, _event_col = st.columns([1.7, 1], gap="large")
+        with _main_col:
+            with st.container(border=True):
+                st.markdown("**CARD CONFIDENCE**")
+                if not _bout_predictions.empty and "Confidence" in _bout_predictions.columns:
+                    _chart_data = _bout_predictions[["Bout", "Confidence"]].copy()
+                    _chart_data["Confidence"] = pd.to_numeric(_chart_data["Confidence"], errors="coerce")
+                    _chart_data = _chart_data.dropna().sort_values("Confidence", ascending=True)
+                    if not _chart_data.empty:
+                        _chart_data["Fight"] = _chart_data["Bout"].str.replace(" vs ", " / ", regex=False)
+                        st.bar_chart(_chart_data.set_index("Fight")[["Confidence"]], height=290)
+                        st.caption("Model confidence by listed matchup. Confidence is not the same as betting value.")
+                    else:
+                        st.info("Predictions are not available for the listed matchups yet.")
+                else:
+                    st.info("The confidence chart will appear when the winner model and bout list are available.")
+        with _event_col:
+            with st.container(border=True):
+                st.markdown("**NEXT EVENT**")
+                st.markdown(f"### {next_card['name']}")
+                st.markdown(f"**{local_date.strftime('%A, %d %B %Y')}**")
+                st.caption(f"{next_card['venue'] or 'Venue to be confirmed'}")
+                st.divider()
+                _event_metrics = st.columns(2)
+                _event_metrics[0].metric("Bouts listed", len(next_card["bouts"]))
+                _event_metrics[1].metric("Days to go", days_to_go)
+                st.caption("Schedule source: ESPN · Refreshes every 30 minutes")
+
+        if next_card["bouts"]:
+            st.markdown("**FIGHT CARD**")
+            _prediction_lookup = {}
+            if not _bout_predictions.empty:
+                for _, _prediction in _bout_predictions.iterrows():
+                    _prediction_lookup[str(_prediction.get("Bout", ""))] = _prediction
+            _spotlight = []
+            for _bout in next_card["bouts"]:
+                _prediction = _prediction_lookup.get(_bout["Bout"])
+                if _prediction is not None:
+                    _spotlight.append({
+                        "Bout": _bout["Bout"],
+                        "Predicted winner": _prediction.get("Predicted winner", "—"),
+                        "Confidence": pd.to_numeric(_prediction.get("Confidence"), errors="coerce"),
+                    })
+            _spotlight = sorted(
+                _spotlight,
+                key=lambda item: item["Confidence"] if pd.notna(item["Confidence"]) else -1,
+                reverse=True,
+            )
+            _fight_cols = st.columns(2)
+            for _index, _bout in enumerate(next_card["bouts"]):
+                _prediction = _prediction_lookup.get(_bout["Bout"])
+                with _fight_cols[_index % 2]:
+                    with st.container(border=True):
+                        st.markdown(f"**{_bout['Fighter 1']}**")
+                        st.caption("VS")
+                        st.markdown(f"**{_bout['Fighter 2']}**")
+                        if _prediction is not None:
+                            _winner = _prediction.get("Predicted winner", "—")
+                            _confidence = pd.to_numeric(_prediction.get("Confidence"), errors="coerce")
+                            _confidence_label = f"{_confidence:.1f}%" if pd.notna(_confidence) else "—"
+                            st.markdown(f"Model lean: **{_winner}**")
+                            st.progress(float(_confidence) / 100 if pd.notna(_confidence) else 0)
+                            st.caption(f"Confidence {_confidence_label}")
+                        else:
+                            st.caption("Prediction pending")
+                        if _bout.get("Weight class"):
+                            st.caption(str(_bout["Weight class"]))
+            _bout_table = pd.DataFrame(next_card["bouts"])
+            if not _bout_predictions.empty:
+                _bout_table = _bout_table.merge(
+                    _bout_predictions[["Bout", "Predicted winner", "Confidence", "Data warning"]],
+                    on="Bout", how="left",
+                )
+            if not _aux_predictions.empty:
+                _aux_columns = [column for column in _aux_predictions.columns if column != "Bout"]
+                _bout_table = _bout_table.merge(
+                    _aux_predictions[["Bout"] + _aux_columns], on="Bout", how="left"
+                )
+            with st.expander("Detailed fight-card data"):
+                st.dataframe(_bout_table, width="stretch", hide_index=True)
+                st.caption("Method probabilities and Over/Under 1.5 and 2.5 rounds come from separate models. Check model validation before relying on experimental outputs.")
+            if st.session_state.get("ufc_trained") and not _bout_predictions.empty:
                 try:
                     from ufc_tracking import record_predictions
                     _saved_count = record_predictions(
                         DATA / "ufc_prediction_history.csv",
                         next_card,
                         _bout_predictions,
-                        auxiliary_predictions=_aux_predictions if "_aux_predictions" in locals() else None,
+                        auxiliary_predictions=_aux_predictions if not _aux_predictions.empty else None,
                         now_utc=pd.Timestamp.now(tz="UTC"),
                     )
                     if _saved_count:
@@ -224,9 +285,9 @@ try:
                 except Exception as _tracking_exc:
                     st.caption(f"Live prediction tracking is temporarily unavailable: {_tracking_exc}")
         else:
-            st.info("The event is listed, but the feed has not exposed its individual matchups yet. The card will refresh automatically as bouts are added.")
+            st.info("The event is listed, but individual matchups have not been published yet.")
         if len(upcoming_cards) > 1:
-            with st.expander("Other announced UFC events"):
+            with st.expander("Other announced events"):
                 other_events = pd.DataFrame([{
                     "Event": item["name"],
                     "Date (UK)": item["date"].tz_convert("Europe/London").strftime("%d %b %Y"),
