@@ -25,6 +25,9 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+from ufc_theme import apply_theme
+apply_theme()
+
 if not HISTORY.exists():
     st.info("The live tracker has not created a prediction history file yet. Predictions are recorded before fight night and settled when official results are available.")
     st.caption("Historical model validation is available on the UFC Dashboard after the model has trained.")
