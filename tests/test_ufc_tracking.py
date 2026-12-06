@@ -78,7 +78,7 @@ class UFCTrackingTests(unittest.TestCase):
                     }],
                 }],
             }]
-            saved = record_best_prices(path, odds)
+            saved = record_best_prices(path, odds, now_utc=pd.Timestamp("2026-11-19T12:00:00Z"))
             self.assertEqual(saved, 2)
             results = pd.DataFrame([{
                 "Date": "20/11/2026", "Fighter 1": "Fighter A",
@@ -163,7 +163,7 @@ class UFCTrackingTests(unittest.TestCase):
                     ],
                 }]}],
             }]
-            saved = record_best_prices(path, odds)
+            saved = record_best_prices(path, odds, now_utc=pd.Timestamp("2026-11-15T20:01:00Z"))
             self.assertEqual(saved, 0)
             row = pd.read_csv(path).iloc[0]
             self.assertTrue(pd.isna(row["predicted_odds"]))
