@@ -13,55 +13,9 @@ DATA = Path(__file__).resolve().parent / "data"
 DATA.mkdir(exist_ok=True)
 
 st.markdown("""
-<style>
-/* Muted official UFC knockout highlights behind the fight dashboard. */
-.ufc-video-backdrop {
- position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none;
- background:#080a0e;
-}
-.ufc-video-backdrop iframe {
- position:absolute; top:50%; left:50%;
- width:max(100vw,177.78vh); height:max(100vh,56.25vw);
- transform:translate(-50%,-50%); border:0; opacity:.72; pointer-events:none;
-}
-.ufc-video-shade {
- position:absolute; inset:0;
- background:linear-gradient(180deg,rgba(8,10,14,.18),rgba(8,10,14,.26) 45%,rgba(8,10,14,.42));
-}
-/* Portrait phones: reframe the wide fight footage so the central action stays in view. */
-@media (max-width:640px) and (orientation:portrait) {
- .ufc-video-backdrop iframe {
-  left:44%;
-  opacity:.78;
- }
- .ufc-video-shade {
-  background:linear-gradient(180deg,rgba(8,10,14,.20),rgba(8,10,14,.28) 48%,rgba(8,10,14,.44));
- }
-}
-.stApp { position:relative; background:transparent !important; }
-.stApp > header, .stApp [data-testid="stAppViewContainer"] { position:relative; z-index:1; background:transparent; }
-.block-container { position:relative; z-index:1; }
-.stApp { background:transparent !important; }
-.block-container { max-width: 1440px; padding-top: 1.5rem; padding-bottom: 3rem; }
-[data-testid="stMetric"] { background: linear-gradient(145deg, rgba(255,255,255,.065), rgba(255,255,255,.025)); border: 1px solid rgba(255,255,255,.09); border-radius: 16px; padding: 16px 18px; }
-.ufc-hero { border: 1px solid rgba(225,91,91,.25); border-radius: 22px; padding: 25px 28px; margin-bottom: 24px; background: linear-gradient(112deg, rgba(225,91,91,.16), rgba(255,255,255,.035) 58%); }
-.ufc-kicker { color: #ff9c9c; text-transform: uppercase; letter-spacing: .16em; font-size: .72rem; font-weight: 800; }
-.ufc-title { color: #fff; font-size: clamp(2rem,5vw,3.1rem); font-weight: 850; letter-spacing: -.055em; line-height: 1.05; margin: 8px 0; }
-.ufc-subtitle { color: #aeb7c4; }
-@media (max-width: 640px) { .block-container { padding-left: .8rem; padding-right: .8rem; } .ufc-hero { padding: 20px 18px; } }
-</style>
-<div class="ufc-video-backdrop" aria-hidden="true">
-  <iframe
-    src="https://www.youtube-nocookie.com/embed/80VdmWDio5k?autoplay=1&mute=1&controls=0&loop=1&playlist=80VdmWDio5k&playsinline=1&rel=0&modestbranding=1"
-    title="Muted looping official UFC knockout highlights"
-    allow="autoplay; encrypted-media; picture-in-picture"
-    tabindex="-1">
-  </iframe>
-  <div class="ufc-video-shade"></div>
-</div>
 <div class="ufc-hero">
   <div class="ufc-kicker">Fight analytics · Research and prediction</div>
-  <div class="ufc-title">🥊 UFC ANALYTICS</div>
+  <div class="ufc-title">UFC ANALYTICS</div>
   <div class="ufc-subtitle">Fight intelligence, matchup analysis and fight-night predictions.</div>
 </div>
 """, unsafe_allow_html=True)
