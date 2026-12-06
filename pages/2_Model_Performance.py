@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="UFC Edge | Model Performance", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Model Performance", page_icon="📊", layout="wide")
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 HISTORY = DATA / "ufc_prediction_history.csv"
@@ -19,7 +19,7 @@ st.markdown("""
 [data-testid="stMetric"] { background:#151d26; border:1px solid #2b3541; border-radius:10px; padding:12px 15px; }
 </style>
 <div class="mp-hero">
- <div class="mp-kicker">UFC Edge · Model transparency</div>
+ <div class="mp-kicker">Model transparency</div>
  <div class="mp-title">MODEL PERFORMANCE</div>
  <div class="mp-sub">Track what the models predicted, what happened, and whether priced selections would have made a profit.</div>
 </div>
