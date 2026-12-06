@@ -589,52 +589,15 @@ else:
             st.caption("Check the Odds API key and confirm that the account includes MMA odds.")
 
 
-st.subheader("2. Historical data")
-st.write("The first build uses public historical UFC data. The initial winner model will be based on pre-fight records and form calculated chronologically from previous results. Post-fight statistics will not be fed into historical predictions.")
-
+# Load source datasets quietly for model training and prediction workflows.
+# The historical dataset audit and preview are intentionally kept off the homepage.
 try:
-    with st.spinner("Checking the historical UFC dataset…"):
-        results = load_dataset(DATA_FILES["Fight results"])
-        stats = load_dataset(DATA_FILES["Fight statistics"])
-        fighters = load_dataset(DATA_FILES["Fighter profiles"])
-
-    a, b, c = st.columns(3)
-    a.metric("Historical fight results", f"{len(results):,}")
-    b.metric("Fight-stat rows", f"{len(stats):,}")
-    c.metric("Fighter profiles", f"{len(fighters):,}")
-
-    if {"Date", "Fighter 1", "Fighter 2", "Result"}.issubset(results.columns):
-        parsed_dates = pd.to_datetime(results["Date"], dayfirst=True, errors="coerce")
-        st.caption(
-            f"Results date coverage: {parsed_dates.min().date() if parsed_dates.notna().any() else 'unknown'} "
-            f"to {parsed_dates.max().date() if parsed_dates.notna().any() else 'unknown'}"
-        )
-        st.success("Historical results feed loaded. Data structure is ready for chronological feature engineering.")
-        try:
-            from ufc_model import audit_results
-            audit = audit_results(results)
-            with st.expander("Historical data quality audit", expanded=False):
-                audit_cols = st.columns(4)
-                audit_cols[0].metric("Usable rows", f"{audit['usable_rows']:,}")
-                audit_cols[1].metric("Invalid dates", f"{audit['invalid_dates']:,}")
-                audit_cols[2].metric("Invalid results", f"{audit['invalid_results']:,}")
-                audit_cols[3].metric("Duplicate bouts", f"{audit['duplicate_bout_rows']:,}")
-                st.caption(
-                    f"Blank fighter names: {audit['blank_names']:,} · Self-matchups: {audit['self_matchups']:,} · "
-                    f"Fighters appearing more than once on the same date: {audit['same_day_repeat_fighters']:,}. "
-                    "These are audit flags, not automatic corrections."
-                )
-        except Exception as audit_exc:
-            st.warning(f"Data audit unavailable: {audit_exc}")
-        with st.expander("Preview historical results"):
-            st.dataframe(results.head(12), width="stretch", hide_index=True)
-    else:
-        st.error("The results file is missing required columns. Model training is blocked until the data is corrected.")
-        st.write("Columns found:", list(results.columns))
+    results = load_dataset(DATA_FILES["Fight results"])
+    stats = load_dataset(DATA_FILES["Fight statistics"])
+    fighters = load_dataset(DATA_FILES["Fighter profiles"])
 except Exception as exc:
-    st.error("The public dataset could not be loaded. No predictions have been generated.")
+    st.error("UFC source data could not be loaded. Predictions and model training may be unavailable.")
     st.caption(str(exc))
-    st.button("Retry data connection", on_click=load_dataset.clear)
 
 st.divider()
 st.subheader("Refresh and retrain")
