@@ -230,7 +230,7 @@ def settle_predictions(path, results, fight_stats=None):
     return changed
 
 
-def record_best_prices(path, odds_events):
+def record_best_prices(path, odds_events, now_utc=None):
     """Snapshot best available UK decimal prices for logged winner and totals picks."""
     path = Path(path)
     if not path.exists():
@@ -244,7 +244,8 @@ def record_best_prices(path, odds_events):
     for col in ("odds_bookmaker", "over_1_5_bookmaker", "over_2_5_bookmaker"):
         history[col] = history[col].astype("object")
     winner_prices, total_prices = {}, {}
-    now_utc = pd.Timestamp.now(tz="UTC")
+    now_utc = pd.Timestamp.now(tz="UTC") if now_utc is None else pd.Timestamp(now_utc)
+    now_utc = now_utc.tz_localize("UTC") if now_utc.tzinfo is None else now_utc.tz_convert("UTC")
     for event in odds_events or []:
         a, b = str(event.get("home_team", "")).strip(), str(event.get("away_team", "")).strip()
         if not a or not b:
