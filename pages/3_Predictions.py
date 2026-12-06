@@ -12,19 +12,10 @@ STATS_URL = f"{DATA_BASE}/FightStats.csv"
 SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard"
 
 st.markdown("""
-<style>
-.stApp { background:#090d12; color:#edf1f5; }
-.block-container { max-width:1400px; padding-top:1.4rem; }
-.pr-hero { padding:24px 28px; border:1px solid #303b48; border-radius:16px; background:linear-gradient(110deg,#1a2531,#10161e 70%); margin-bottom:20px; }
-.pr-kicker { color:#f07845; font-size:.72rem; letter-spacing:.16em; font-weight:800; text-transform:uppercase; }
-.pr-title { color:#fff; font-size:2.35rem; font-weight:850; letter-spacing:-.05em; margin:.25rem 0; }
-.pr-sub { color:#aab5c1; }
-[data-testid="stMetric"] { background:#151d26; border:1px solid #2b3541; border-radius:10px; padding:12px 15px; }
-</style>
 <div class="pr-hero">
- <div class="pr-kicker">Fight forecasts</div>
- <div class="pr-title">PREDICTIONS</div>
- <div class="pr-sub">Winner probabilities, method-of-victory estimates and round-duration forecasts from the prediction models.</div>
+ <div class="pr-kicker">UPCOMING CARD FORECASTS</div>
+ <div class="pr-title">FIGHT PREDICTIONS</div>
+ <div class="pr-sub">Winner probabilities, method estimates and round-duration forecasts.</div>
 </div>
 """, unsafe_allow_html=True)
 
