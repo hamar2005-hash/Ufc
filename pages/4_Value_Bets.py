@@ -1,0 +1,235 @@
+from datetime import datetime
+from io import BytesIO
+import os
+
+import pandas as pd
+import requests
+import streamlit as st
+
+st.set_page_config(page_title="UFC Edge · Value Bets", page_icon="📈", layout="wide")
+
+st.title("Value Bets")
+st.caption("Model-led UFC selections where the estimated probability is higher than the bookmaker market implies. No bet is shown unless the price and model edge both qualify.")
+
+DATA_BASE = "https://raw.githubusercontent.com/Sam-Armstrong/UFC-Almanac/main/data"
+ESPN_URL = "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard"
+ODDS_URL = "https://api.the-odds-api.com/v4/sports/mma_mixed_martial_arts/odds/"
+
+
+@st.cache_data(ttl=6 * 60 * 60, show_spinner=False)
+def load_csv(url):
+    response = requests.get(url, timeout=30)
+    response.raise_for_status()
+    return pd.read_csv(BytesIO(response.content))
+
+
+@st.cache_data(ttl=30 * 60, show_spinner=False)
+def load_card():
+    response = requests.get(ESPN_URL, timeout=25, headers={"User-Agent": "UFC-Edge/1.0"})
+    response.raise_for_status()
+    now = pd.Timestamp.now(tz="UTC")
+    events = []
+    for event in response.json().get("events", []):
+        event_date = pd.to_datetime(event.get("date"), utc=True, errors="coerce")
+        if pd.isna(event_date) or event_date < now:
+            continue
+        bouts = []
+        for competition in event.get("competitions", []):
+            names = []
+            for competitor in competition.get("competitors", []):
+                athlete = competitor.get("athlete") or {}
+                name = athlete.get("displayName") or athlete.get("fullName") or competitor.get("displayName")
+                if name:
+                    names.append(str(name))
+            if len(names) >= 2:
+                bouts.append({"Fighter 1": names[0], "Fighter 2": names[1], "Bout": f"{names[0]} vs {names[1]}"})
+        if bouts:
+            events.append({"name": event.get("name", "Upcoming UFC event"), "date": event_date, "bouts": bouts})
+    return sorted(events, key=lambda item: item["date"])
+
+
+@st.cache_data(ttl=15 * 60, show_spinner=False)
+def load_odds(api_key):
+    response = requests.get(
+        ODDS_URL,
+        params={"apiKey": api_key, "regions": "uk", "markets": "h2h,totals", "oddsFormat": "decimal"},
+        timeout=25,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def fighter_key(name):
+    return " ".join("".join(ch.lower() if ch.isalnum() else " " for ch in str(name)).split())
+
+
+def best_bet_rows(odds_events, bouts, winner_predictions, aux_predictions, winner_passed, round_metrics):
+    prediction_lookup = {}
+    for _, row in winner_predictions.iterrows():
+        names = str(row.get("Bout", "")).split(" vs ", 1)
+        if len(names) == 2:
+            prediction_lookup[tuple(sorted((fighter_key(names[0]), fighter_key(names[1]))))] = row
+
+    aux_lookup = {}
+    if aux_predictions is not None and not aux_predictions.empty:
+        for _, row in aux_predictions.iterrows():
+            names = str(row.get("Bout", "")).split(" vs ", 1)
+            if len(names) == 2:
+                aux_lookup[tuple(sorted((fighter_key(names[0]), fighter_key(names[1]))))] = row
+
+    rows = []
+    for event in odds_events:
+        home, away = str(event.get("home_team", "")).strip(), str(event.get("away_team", "")).strip()
+        if not home or not away:
+            continue
+        pair = tuple(sorted((fighter_key(home), fighter_key(away))))
+        bout_prediction = prediction_lookup.get(pair)
+        if bout_prediction is None:
+            continue
+
+        if winner_passed and "No historical profile" not in str(bout_prediction.get("Data warning", "")):
+            home_col = next((c for c in bout_prediction.index if str(c).endswith(" win %") and fighter_key(str(c)[:-6]) == fighter_key(home)), None)
+            away_col = next((c for c in bout_prediction.index if str(c).endswith(" win %") and fighter_key(str(c)[:-6]) == fighter_key(away)), None)
+            if home_col and away_col:
+                probs = {fighter_key(home): float(bout_prediction[home_col]) / 100, fighter_key(away): float(bout_prediction[away_col]) / 100}
+                best_prices, best_books, consensus = {}, {}, []
+                for book in event.get("bookmakers", []):
+                    prices = {}
+                    for market in book.get("markets", []):
+                        if market.get("key") == "h2h":
+                            for outcome in market.get("outcomes", []):
+                                price = pd.to_numeric(outcome.get("price"), errors="coerce")
+                                if pd.notna(price) and price > 1:
+                                    prices[fighter_key(outcome.get("name", ""))] = float(price)
+                    p1, p2 = prices.get(fighter_key(home)), prices.get(fighter_key(away))
+                    if p1 and p2:
+                        implied = (1 / p1) + (1 / p2)
+                        consensus.append(((1 / p1) / implied, (1 / p2) / implied))
+                        for fighter, price in ((home, p1), (away, p2)):
+                            key = fighter_key(fighter)
+                            if price > best_prices.get(key, 0):
+                                best_prices[key], best_books[key] = price, book.get("title", "UK bookmaker")
+                if consensus:
+                    market_probs = {fighter_key(home): sum(x[0] for x in consensus) / len(consensus), fighter_key(away): sum(x[1] for x in consensus) / len(consensus)}
+                    for fighter in (home, away):
+                        key = fighter_key(fighter)
+                        price = best_prices.get(key)
+                        if not price:
+                            continue
+                        probability, market_probability = probs[key], market_probs[key]
+                        edge = probability - market_probability
+                        ev = probability * (price - 1) - (1 - probability)
+                        if edge >= 0.05 and ev > 0:
+                            rows.append({"Market": "Moneyline", "Fight": f"{home} vs {away}", "Selection": fighter, "Model probability": probability, "Market probability": market_probability, "Edge": edge, "Best odds": price, "Bookmaker": best_books[key], "EV per £1": ev})
+
+        aux = aux_lookup.get(pair)
+        if aux is None:
+            continue
+        for line in ("1.5", "2.5"):
+            if not round_metrics.get(line, {}).get("passed"):
+                continue
+            col = f"Over {line} %"
+            if col not in aux.index:
+                continue
+            over_probability = float(aux[col]) / 100
+            best_prices, best_books, consensus = {}, {}, []
+            for book in event.get("bookmakers", []):
+                over = under = None
+                for market in book.get("markets", []):
+                    if market.get("key") != "totals":
+                        continue
+                    for outcome in market.get("outcomes", []):
+                        price = pd.to_numeric(outcome.get("price"), errors="coerce")
+                        point = pd.to_numeric(outcome.get("point"), errors="coerce")
+                        if pd.isna(price) or pd.isna(point) or abs(float(point) - float(line)) > 0.001 or price <= 1:
+                            continue
+                        if str(outcome.get("name", "")).lower() == "over":
+                            over = float(price)
+                        elif str(outcome.get("name", "")).lower() == "under":
+                            under = float(price)
+                if over and under:
+                    total = 1 / over + 1 / under
+                    consensus.append(((1 / over) / total, (1 / under) / total))
+                    for side, price in (("Over", over), ("Under", under)):
+                        if price > best_prices.get(side, 0):
+                            best_prices[side], best_books[side] = price, book.get("title", "UK bookmaker")
+            if not consensus:
+                continue
+            market_over = sum(x[0] for x in consensus) / len(consensus)
+            for side, probability, market_probability in (("Over", over_probability, market_over), ("Under", 1 - over_probability, 1 - market_over)):
+                price = best_prices.get(side)
+                if not price:
+                    continue
+                edge = probability - market_probability
+                ev = probability * (price - 1) - (1 - probability)
+                if edge >= 0.05 and ev > 0:
+                    rows.append({"Market": f"Total rounds {line}", "Fight": f"{home} vs {away}", "Selection": f"{side} {line}", "Model probability": probability, "Market probability": market_probability, "Edge": edge, "Best odds": price, "Bookmaker": best_books[side], "EV per £1": ev})
+    return rows
+
+
+try:
+    api_key = st.secrets.get("ODDS_API_KEY", os.getenv("ODDS_API_KEY", ""))
+except Exception:
+    api_key = os.getenv("ODDS_API_KEY", "")
+
+if not api_key:
+    st.warning("Live bookmaker odds are not connected. Add ODDS_API_KEY to Streamlit secrets to activate value comparisons.")
+    st.stop()
+
+try:
+    with st.spinner("Loading the upcoming card, historical fight data and current UK prices…"):
+        cards = load_card()
+        if not cards:
+            st.info("No upcoming UFC card with published matchups is currently available.")
+            st.stop()
+        card = cards[0]
+        results = load_csv(f"{DATA_BASE}/FightResults.csv")
+        stats = load_csv(f"{DATA_BASE}/FightStats.csv")
+        import ufc_v4
+        model, metrics, snapshot, _ = ufc_v4.train_v4_and_evaluate(results, stats)
+        from ufc_v4 import predict_v4_matchups
+        winner_predictions = predict_v4_matchups(model, snapshot, card["bouts"])
+        from ufc_model import train_method_and_round_models, predict_auxiliary_matchups
+        aux_models, aux_metrics, aux_snapshot, _ = train_method_and_round_models(results, stats)
+        aux_predictions = predict_auxiliary_matchups(aux_models, aux_snapshot, card["bouts"])
+        odds_events = load_odds(api_key)
+
+    st.markdown(f"### {card['name']}")
+    st.caption(f"{card['date'].tz_convert('Europe/London').strftime('%A %d %B %Y')} · {len(card['bouts'])} published matchups")
+
+    winner_metrics = metrics.get("v4", {})
+    winner_passed = bool(metrics.get("v4_beats_v2_brier") and metrics.get("v4_beats_v2_log_loss"))
+    round_metrics = aux_metrics.get("rounds", {})
+    st.caption("Winner market: " + ("V4 passed both required benchmark checks." if winner_passed else "Paused because V4 has not passed both required benchmark checks."))
+    st.caption("Round totals: only lines whose model passed its own untouched-test benchmark are considered.")
+
+    rows = best_bet_rows(odds_events, card["bouts"], winner_predictions, aux_predictions, winner_passed, round_metrics)
+    if not rows:
+        st.info("No selections currently meet the value rules. The app will not force a bet.")
+    else:
+        frame = pd.DataFrame(rows).sort_values(["EV per £1", "Edge"], ascending=False).drop_duplicates(["Fight", "Selection"]).head(10).copy()
+        frame["Model probability"] = (frame["Model probability"] * 100).map(lambda x: f"{x:.1f}%")
+        frame["Market probability"] = (frame["Market probability"] * 100).map(lambda x: f"{x:.1f}%")
+        frame["Edge"] = (frame["Edge"] * 100).map(lambda x: f"+{x:.1f} pp")
+        frame["Best odds"] = frame["Best odds"].map(lambda x: f"{x:.2f}")
+        frame["EV per £1"] = frame["EV per £1"].map(lambda x: f"£{x:+.2f}")
+        st.dataframe(frame.rename(columns={"Selection": "Pick"}), use_container_width=True, hide_index=True)
+        st.caption("A selection must show at least a 5 percentage-point edge over the no-vig UK bookmaker consensus and positive expected value at the best available price. Maximum 10 picks. Prices are snapshots and can move.")
+
+    st.divider()
+    st.subheader("How the value filter works")
+    st.markdown("""
+    - **Model probability:** V4 for moneyline, or a separately validated round-total model.
+    - **Market probability:** average UK bookmaker probability after removing each book's overround.
+    - **Best odds:** highest matching price found across connected UK bookmakers.
+    - **Qualification:** at least **5 percentage points of model edge** and **positive expected value**.
+    - **No forced bets:** if no selection qualifies, the list stays empty.
+    """)
+    st.warning("Research tool only. Positive model expected value is an estimate, not proof of profitability. No stake is recommended or placed automatically.")
+    if st.button("Refresh odds and card", type="primary"):
+        load_card.clear()
+        load_odds.clear()
+        st.rerun()
+except Exception as exc:
+    st.error(f"Value bets could not be prepared: {exc}")
+    st.caption("Check the Odds API key, its MMA market access, and whether the historical UFC data feed is available.")
