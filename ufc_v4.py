@@ -149,10 +149,12 @@ def train_v4_and_evaluate(results, fight_stats):
     _, v2_metrics = _fit_calibrated(train, cal, test, V2_FEATURES)
     _, v3_metrics = _fit_calibrated(train, cal, test, V3_FEATURES)
     model, v4_metrics = _fit_calibrated(train, cal, test, V4_FEATURES)
-    stats_matched = sum((day, fighter_key(name)) in _normalise_stats(fight_stats)
-                        for day, name in zip(
-                            pd.to_datetime(results["Date"], format="mixed", dayfirst=True, errors="coerce").dt.normalize(),
-                            results["Fighter 1"]))
+    stats_index = _normalise_stats(fight_stats)
+    result_dates = _date_column(results["Date"])
+    stats_matched = sum(
+        pd.notna(day) and (day, fighter_key(name)) in stats_index
+        for day, name in zip(result_dates, results["Fighter 1"])
+    )
     metrics = {
         "incumbent_v2": v2_metrics,
         "v3": v3_metrics,
