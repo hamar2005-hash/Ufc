@@ -113,6 +113,8 @@ def build_v2_chronological_rows(results):
                 "date": day,
                 "target": int(fight["result"] == 1),
                 "fighter1": fight["Fighter 1"], "fighter2": fight["Fighter 2"],
+                "fighter1_experience": int(sa["experience"]),
+                "fighter2_experience": int(sb["experience"]),
             }
             for name in (
                 "elo", "wins", "losses", "experience", "win_rate", "recent5",
