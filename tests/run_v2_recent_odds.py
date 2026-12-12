@@ -182,6 +182,41 @@ def odds_evaluation(test, probabilities, odds_lookup):
     return report
 
 
+
+def historical_odds_period_evaluation(frame, odds_lookup, odds_valid, period_days=365):
+    """Evaluate a one-year holdout ending at the last available odds date."""
+    odds_end = odds_valid["date"].max().normalize()
+    odds_start = odds_end - pd.Timedelta(days=period_days)
+    test = frame[(frame.date > odds_start) & (frame.date <= odds_end)].copy()
+    prior = frame[frame.date <= odds_start].copy()
+    dates = pd.Index(prior.date.drop_duplicates().sort_values())
+    if len(dates) < 20 or test.empty:
+        return {"note": "Insufficient pre-odds history for a separate odds-period holdout."}
+    cut = max(1, min(len(dates) - 1, int(len(dates) * 0.85)))
+    train_end = dates[cut - 1]
+    train = prior[prior.date <= train_end].copy()
+    cal = prior[prior.date > train_end].copy()
+    if any(part.empty or part.target.nunique() < 2 for part in (train, cal, test)):
+        return {"note": "Insufficient outcome classes for the historical odds-period holdout."}
+
+    _base_model, base_metrics = _fit_calibrated(train, cal, test, BASE_FEATURES)
+    v2_model, v2_metrics = _fit_calibrated(train, cal, test, V2_FEATURES)
+    probabilities = v2_model.predict_proba(test[V2_FEATURES])[:, 1]
+    return {
+        "period_start": str(test.date.min().date()),
+        "period_end": str(test.date.max().date()),
+        "train_end": str(train.date.max().date()),
+        "calibration_start": str(cal.date.min().date()),
+        "calibration_end": str(cal.date.max().date()),
+        "train_fights": int(len(train)),
+        "calibration_fights": int(len(cal)),
+        "test_fights": int(len(test)),
+        "baseline_metrics": base_metrics,
+        "v2_metrics": v2_metrics,
+        "v2_confidence_bands": confidence_table(test.target.to_numpy(), probabilities),
+        "odds_comparison": odds_evaluation(test, probabilities, odds_lookup),
+    }
+
 def main():
     results = download_csv(RESULTS_URL)
     odds = download_csv(ODDS_URL)
@@ -215,7 +250,10 @@ def main():
         "odds_rows_with_valid_date_and_prices": int(len(odds_valid)),
         "odds_date_min": str(odds_valid.date.min().date()) if len(odds_valid) else None,
         "odds_date_max": str(odds_valid.date.max().date()) if len(odds_valid) else None,
-        "odds_comparison": odds_report,
+        "odds_comparison_recent_12m": odds_report,
+        "historical_odds_overlap_evaluation": historical_odds_period_evaluation(
+            frame, odds_lookup, odds_valid
+        ),
     }
     print("UFC_V2_RECENT_ODDS_JSON=" + json.dumps(output, indent=2, sort_keys=True))
 
