@@ -17,7 +17,7 @@ class TestUFCV2Chronology(unittest.TestCase):
 
     def test_event_order_does_not_change_same_day_features(self):
         original, _ = build_v2_chronological_rows(self.results)
-        shuffled, _ = build_v2_chronological_rows(self.results.iloc[[1, 0, 3, 2]])
+        shuffled, _ = build_v2_chronological_rows(self.results.sample(frac=1, random_state=7))
         cols = ["fighter1", "fighter2"] + V2_FEATURES
         left = original[cols].sort_values(["fighter1", "fighter2"]).reset_index(drop=True)
         right = shuffled[cols].sort_values(["fighter1", "fighter2"]).reset_index(drop=True)
