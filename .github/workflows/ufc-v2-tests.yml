@@ -1,0 +1,52 @@
+name: UFC V2 tests
+
+on:
+  push:
+    branches: [ufc-predictor-v2]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run chronology tests
+        run: python -m unittest discover -s tests -v
+      - name: Backtest V2 on historical UFC results
+        run: python tests/run_v2_backtest.py
+      - name: Audit source data, feature quality and subgroup performance
+        run: python tests/run_v2_audit.py
+      - name: Test V3 chronology and debut handling
+        run: python -m unittest tests.test_ufc_v3 -v
+      - name: Compare V3 lean features and debut handling
+        run: python tests/run_v3_backtest.py
+      - name: Audit historical fight-statistics coverage
+        run: python tests/audit_v3_fight_stats.py
+      - name: Test V4 historical performance features and chronology
+        run: python -m unittest tests.test_ufc_v4 -v
+      - name: Compare V4 striking and grappling features against V2 and V3
+        run: python tests/run_v4_backtest.py
+      - name: Strictly audit V2, V3 and V4 on the newest 365 days
+        run: python tests/run_v4_recent_audit.py
+      - name: Evaluate recent fights, confidence and historical moneylines
+        run: python tests/run_v2_recent_odds.py
+      - name: Test isolated V5 calibration methods
+        run: python -m unittest tests.test_ufc_v5 -v
+      - name: Compare V5 calibration on untouched recent holdout
+        run: python tests/run_v5_calibration_audit.py
+      - name: Validate V5 raw probabilities on a second independent prior-year holdout
+        run: python tests/run_v5_second_holdout_audit.py
+      - name: Test V4.5 hybrid with V5 selection and calibration on two untouched holdouts
+        run: python tests/run_v45_hybrid_audit.py
+
+      - name: Test V4.6 opponent-adjusted performance chronology
+        run: python -m unittest tests.test_ufc_v46 -v
+      - name: Compare V4.6 opponent-adjusted features against V4 on two untouched holdouts
+        run: python tests/run_v46_audit.py

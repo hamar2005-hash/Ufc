@@ -133,16 +133,25 @@ def load_upcoming_ufc_cards(week_key):
 
 
 
-# Prepare the model before rendering the top-of-page card and betting sections.
+# Clear any model retained from the previous app version before the first card forecast.
+if st.session_state.get("ufc_model_version") != "V4":
+    for _key in ("ufc_trained", "ufc_model", "ufc_snapshot", "ufc_metrics"):
+        st.session_state.pop(_key, None)
+
+# Prepare the V4 model before rendering the top-of-page card and betting sections.
 try:
     results = load_dataset(DATA_FILES["Fight results"])
     if not st.session_state.get("ufc_trained"):
-        import ufc_model
-        with st.spinner("Preparing predictions for the upcoming UFC card…"):
-            _early_model, _early_metrics, _early_snapshot, _early_frame = ufc_model.train_and_evaluate(results)
+        import ufc_v4
+        _early_stats = load_dataset(DATA_FILES["Fight statistics"])
+        with st.spinner("Preparing V4 predictions for the upcoming UFC card…"):
+            _early_model, _early_metrics, _early_snapshot, _early_frame = ufc_v4.train_v4_and_evaluate(results, _early_stats)
         st.session_state["ufc_model"] = _early_model
         st.session_state["ufc_snapshot"] = _early_snapshot
-        st.session_state["ufc_metrics"] = _early_metrics
+        st.session_state["ufc_metrics"] = _early_metrics["v4"] | {
+            key: value for key, value in _early_metrics.items() if key not in ("v4", "v3", "incumbent_v2")
+        }
+        st.session_state["ufc_model_version"] = "V4"
         st.session_state["ufc_trained"] = True
     if not st.session_state.get("ufc_aux_trained"):
         import ufc_model
@@ -172,8 +181,8 @@ try:
         _bout_predictions = pd.DataFrame()
         _aux_predictions = pd.DataFrame()
         if next_card["bouts"] and st.session_state.get("ufc_trained"):
-            from ufc_model import predict_matchups
-            _bout_predictions = predict_matchups(
+            from ufc_v4 import predict_v4_matchups
+            _bout_predictions = predict_v4_matchups(
                 st.session_state["ufc_model"],
                 st.session_state["ufc_snapshot"],
                 next_card["bouts"],
@@ -320,16 +329,9 @@ elif not upcoming_cards or not upcoming_cards[0].get("bouts") or not st.session_
     st.info("Best bets will appear when the next card has published bouts and the winner model is trained.")
 else:
     _metrics = st.session_state.get("ufc_metrics", {})
-    _winner_model_passed = (
-        _metrics
-        and _metrics.get("brier") is not None
-        and _metrics.get("log_loss") is not None
-        and _metrics.get("elo_brier") is not None
-        and _metrics.get("elo_log_loss") is not None
-        and _metrics.get("baseline_brier") is not None
-        and _metrics.get("baseline_log_loss") is not None
-        and _metrics["brier"] < min(_metrics["elo_brier"], _metrics["baseline_brier"])
-        and _metrics["log_loss"] < min(_metrics["elo_log_loss"], _metrics["baseline_log_loss"])
+    _winner_model_passed = bool(
+        _metrics.get("v4_beats_v2_brier")
+        and _metrics.get("v4_beats_v2_log_loss")
     )
     _round_gate_metrics = st.session_state.get("ufc_aux_metrics", {}).get("rounds", {})
     _round_model_passed = any(_round_gate_metrics.get(line, {}).get("passed") for line in ("1.5", "2.5"))
@@ -347,10 +349,11 @@ else:
                     st.caption(f"Saved pre-fight UK odds for {_priced} tracked picks.")
             except Exception as _price_track_exc:
                 st.caption(f"Could not save historical odds snapshots: {_price_track_exc}")
-            from ufc_model import _fighter_key, predict_matchups
+            from ufc_v2 import fighter_key as _fighter_key
+            from ufc_v4 import predict_v4_matchups
 
             _card = upcoming_cards[0]
-            _card_predictions = predict_matchups(
+            _card_predictions = predict_v4_matchups(
                 st.session_state["ufc_model"],
                 st.session_state["ufc_snapshot"],
                 _card["bouts"],
@@ -609,11 +612,11 @@ except Exception as exc:
 
 st.divider()
 st.subheader("Refresh and retrain")
-st.caption("Use this after a UFC event has finished and the results feed has updated. It clears the cached historical dataset, reloads the latest results and trains a fresh challenger against the existing chronological benchmarks.")
+st.caption("Use this after a UFC event has finished and the results feed has updated. It clears the cached historical dataset, reloads the latest results and retrains the V4 winner model and independent method/round models.")
 if st.button("Refresh latest results and retrain UFC model", key="refresh_retrain_ufc", width="stretch"):
     load_dataset.clear()
     for _key in (
-        "ufc_trained", "ufc_model", "ufc_snapshot", "ufc_metrics",
+        "ufc_trained", "ufc_model", "ufc_snapshot", "ufc_metrics", "ufc_model_version",
         "ufc_aux_trained", "ufc_aux_models", "ufc_aux_snapshot", "ufc_aux_metrics",
     ):
         st.session_state.pop(_key, None)
@@ -774,33 +777,42 @@ if _UFC_HISTORY.exists():
 else:
     st.info("No live prediction record yet. The tracker will start saving full-card predictions automatically when the next card is available and predictions are generated before the event starts.")
 
-# Automatically prepare the model after the historical feed loads.
+# Automatically prepare the V4 winner model after the historical feed loads.
 if "results" in locals() and not st.session_state.get("ufc_trained"):
     try:
-        import ufc_model
-        with st.spinner("Preparing the UFC model for the upcoming card…"):
-            _model, _metrics, _snapshot, _frame = ufc_model.train_and_evaluate(results)
+        import ufc_v4
+        _winner_stats = stats if "stats" in locals() else load_dataset(DATA_FILES["Fight statistics"])
+        with st.spinner("Preparing the V4 UFC winner model for the upcoming card…"):
+            _model, _all_metrics, _snapshot, _frame = ufc_v4.train_v4_and_evaluate(results, _winner_stats)
         st.session_state["ufc_model"] = _model
         st.session_state["ufc_snapshot"] = _snapshot
-        st.session_state["ufc_metrics"] = _metrics
+        st.session_state["ufc_metrics"] = _all_metrics["v4"] | {
+            key: value for key, value in _all_metrics.items() if key not in ("v4", "v3", "incumbent_v2")
+        }
+        st.session_state["ufc_model_version"] = "V4"
         st.session_state["ufc_trained"] = True
     except Exception as _train_exc:
         st.session_state["ufc_trained"] = False
         st.warning(f"Automatic card predictions are waiting for a trainable historical dataset: {_train_exc}")
 
 st.divider()
-st.subheader("3. Train and validate the winner model")
-st.write("This first model uses only each fighter's historical results before the bout: Elo rating, win/loss record, experience, recent form, streak and time since last fight. Draws are excluded from the binary winner model. Fight statistics recorded after the bout are deliberately not used.")
+st.subheader("3. Train and validate the V4 winner model")
+st.write("V4 combines pre-fight Elo, experience, recent form and opponent quality with recency-weighted historical striking and grappling performance. Fight statistics from the current bout or event are never used to predict that event.")
 if st.button("Train UFC winner model", type="primary", width="stretch"):
     try:
         import importlib
-        import ufc_model
-        ufc_model = importlib.reload(ufc_model)
-        with st.spinner("Building pre-fight histories and running the chronological holdout…"):
-            model, metrics, snapshot, frame = ufc_model.train_and_evaluate(results)
+        import ufc_v4
+        ufc_v4 = importlib.reload(ufc_v4)
+        _winner_stats = stats if "stats" in locals() else load_dataset(DATA_FILES["Fight statistics"])
+        with st.spinner("Building V4 pre-fight histories and running the chronological holdout…"):
+            model, all_metrics, snapshot, frame = ufc_v4.train_v4_and_evaluate(results, _winner_stats)
+        metrics = all_metrics["v4"] | {
+            key: value for key, value in all_metrics.items() if key not in ("v4", "v3", "incumbent_v2")
+        }
         st.session_state["ufc_model"] = model
         st.session_state["ufc_snapshot"] = snapshot
         st.session_state["ufc_metrics"] = metrics
+        st.session_state["ufc_model_version"] = "V4"
         st.session_state["ufc_trained"] = True
     except Exception as exc:
         st.session_state["ufc_trained"] = False
