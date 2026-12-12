@@ -58,7 +58,7 @@ def make_odds_lookup(odds):
     data = odds.copy()
     # The upstream moneyline file also contains non-UFC promotions. Keep only
     # UFC-branded cards before matching results to avoid cross-promotion noise.
-    data = data[data["Card"].astype(str).str.contains(r"\\bUFC\\b", case=False, regex=True)].copy()
+    data = data[data["Card"].astype(str).str.contains(r"\bUFC\b", case=False, regex=True)].copy()
     data["date"] = data["Card"].map(parse_card_date)
     data["a_key"] = data["fighter_a"].map(fighter_key)
     data["b_key"] = data["fighter_b"].map(fighter_key)
