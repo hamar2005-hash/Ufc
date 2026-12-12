@@ -155,6 +155,47 @@ def train_v4_and_evaluate(results, fight_stats):
         pd.notna(day) and (day, fighter_key(name)) in stats_index
         for day, name in zip(result_dates, results["Fighter 1"])
     )
+    from sklearn.dummy import DummyClassifier
+    from sklearn.metrics import accuracy_score, balanced_accuracy_score, brier_score_loss, log_loss
+
+    train, cal, test = _chronological_split(frame)
+    probabilities = model.predict_proba(test[V4_FEATURES])[:, 1]
+    raw_probabilities = np.clip(model.base.predict_proba(test[V4_FEATURES])[:, 1], 1e-6, 1 - 1e-6)
+    targets = test["target"].astype(int).to_numpy()
+    prior = DummyClassifier(strategy="prior").fit(train[V4_FEATURES], train["target"])
+    prior_probabilities = prior.predict_proba(test[V4_FEATURES])[:, 1]
+    prior_predictions = (prior_probabilities >= 0.5).astype(int)
+    elo_probabilities = 1.0 / (1.0 + np.power(10.0, -test["elo_diff"].to_numpy() / 400.0))
+    elo_predictions = (elo_probabilities >= 0.5).astype(int)
+    confidence = np.maximum(probabilities, 1.0 - probabilities)
+    thresholds = []
+    for threshold in (0.55, 0.60, 0.65, 0.70, 0.75):
+        selected = confidence >= threshold
+        if selected.any():
+            thresholds.append({
+                "threshold": threshold, "fights": int(selected.sum()),
+                "coverage": float(selected.mean()),
+                "accuracy": float(( (probabilities[selected] >= 0.5).astype(int) == targets[selected]).mean()),
+            })
+    calibration_frame = pd.DataFrame({"predicted_probability": probabilities, "actual": targets})
+    calibration_frame["band"] = pd.cut(
+        calibration_frame["predicted_probability"],
+        bins=[0, .5, .6, .7, .8, .9, 1.000001],
+        labels=["Below 50%", "50-60%", "60-70%", "70-80%", "80-90%", "90%+"],
+        include_lowest=True,
+    )
+    calibration = []
+    for band, group in calibration_frame.groupby("band", observed=False):
+        if len(group):
+            calibration.append({
+                "band": str(band), "fights": int(len(group)),
+                "predicted": float(group["predicted_probability"].mean()),
+                "observed": float(group["actual"].mean()),
+            })
+    baseline_accuracy = float(accuracy_score(targets, prior_predictions))
+    baseline_balanced_accuracy = float(balanced_accuracy_score(targets, prior_predictions))
+    elo_accuracy = float(accuracy_score(targets, elo_predictions))
+    elo_balanced_accuracy = float(balanced_accuracy_score(targets, elo_predictions))
     metrics = {
         "incumbent_v2": v2_metrics,
         "v3": v3_metrics,
@@ -175,6 +216,31 @@ def train_v4_and_evaluate(results, fight_stats):
         "features": V4_FEATURES,
         "stat_history_fighters": int(len(snapshot["stats"])),
         "fight_stats_rows_matched_to_fighter1": int(stats_matched),
+        "train_start": str(train.date.min().date()),
+        "train_end": str(train.date.max().date()),
+        "calibration_start": str(cal.date.min().date()),
+        "calibration_end": str(cal.date.max().date()),
+        "baseline_accuracy": baseline_accuracy,
+        "baseline_balanced_accuracy": baseline_balanced_accuracy,
+        "elo_accuracy": elo_accuracy,
+        "elo_balanced_accuracy": elo_balanced_accuracy,
+        "elo_brier": float(brier_score_loss(targets, elo_probabilities)),
+        "elo_log_loss": float(log_loss(targets, elo_probabilities, labels=[0, 1])),
+        "raw_brier": float(brier_score_loss(targets, raw_probabilities)),
+        "raw_log_loss": float(log_loss(targets, raw_probabilities, labels=[0, 1])),
+        "test_probabilities": probabilities.tolist(),
+        "test_targets": targets.tolist(),
+        "thresholds": thresholds,
+        "calibration": calibration,
+        "temporal": [],
+        "division": [],
+        "division_available": False,
+        "selection_reason": (
+            "Selected calibration C based on earlier chronological calibration data; "
+            "the final test period was not used for model selection."
+        ),
+        "v4_beats_v2_log_loss": v4_metrics["log_loss"] < v2_metrics["log_loss"],
+        "v4_beats_v2_brier": v4_metrics["brier"] < v2_metrics["brier"],
     }
     return model, metrics, snapshot, frame
 
