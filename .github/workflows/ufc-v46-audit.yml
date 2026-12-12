@@ -1,0 +1,29 @@
+name: UFC V4.6 focused audit
+
+on:
+  push:
+    branches: [ufc-predictor-v2]
+    paths:
+      - "ufc_v46.py"
+      - "tests/test_ufc_v46.py"
+      - "tests/run_v46_audit.py"
+      - ".github/workflows/ufc-v46-audit.yml"
+      - "ufc_v4.py"
+      - "ufc_v3.py"
+      - "ufc_v2.py"
+
+jobs:
+  v46-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Test V4.6 chronology and opponent adjustment
+        run: python -m unittest tests.test_ufc_v46 -v
+      - name: Compare V4.6 with V4 on two untouched holdouts
+        run: python tests/run_v46_audit.py
