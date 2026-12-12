@@ -21,3 +21,5 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Backtest V2 on historical UFC results
         run: python tests/run_v2_backtest.py
+      - name: Evaluate recent fights, confidence and historical moneylines
+        run: python tests/run_v2_recent_odds.py
