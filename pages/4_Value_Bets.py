@@ -85,7 +85,40 @@ def build_parlay_candidates(rows, leg_count):
     return sorted(candidates, key=lambda item: item["ev"], reverse=True)
 
 
-def render_betting_sidebar(rows, card_name):
+def build_method_of_victory_treble(method_predictions, method_passed):
+    """Select the three strongest method predictions from different fights."""
+    if not method_passed or method_predictions is None or method_predictions.empty:
+        return None
+    method_columns = ("KO/TKO %", "Submission %", "Decision %")
+    picks = []
+    for _, row in method_predictions.iterrows():
+        available = {column: pd.to_numeric(row.get(column), errors="coerce") for column in method_columns}
+        available = {column: float(value) / 100 for column, value in available.items() if pd.notna(value)}
+        if not available:
+            continue
+        column, probability = max(available.items(), key=lambda item: item[1])
+        picks.append({
+            "Fight": str(row.get("Bout", "")),
+            "Selection": column.removesuffix(" %"),
+            "Model probability": probability,
+        })
+    picks.sort(key=lambda item: item["Model probability"], reverse=True)
+    selected = []
+    seen_fights = set()
+    for pick in picks:
+        if pick["Fight"] and pick["Fight"] not in seen_fights:
+            selected.append(pick)
+            seen_fights.add(pick["Fight"])
+        if len(selected) == 3:
+            break
+    if len(selected) != 3:
+        return None
+    combined_probability = 1.0
+    for pick in selected:
+        combined_probability *= pick["Model probability"]
+    return {"legs": selected, "probability": combined_probability}
+
+def render_betting_sidebar(rows, card_name, method_predictions, method_passed):
     """Show concise singles and 2/3-leg value parlays in the app sidebar."""
     with st.sidebar:
         st.divider()
@@ -121,7 +154,20 @@ def render_betting_sidebar(rows, card_name):
                 f"Estimated chance {parlay['probability'] * 100:.1f}% · "
                 f"Model EV £{parlay['ev']:+.2f} per £1"
             )
-        st.caption("Parlay probabilities multiply leg probabilities and assume independent fight outcomes. Estimates are not guarantees or staking advice.")
+        st.caption("Value-parlay probabilities multiply leg probabilities and assume independent fight outcomes. Estimates are not guarantees or staking advice.")
+
+        st.divider()
+        st.markdown("**3-leg method of victory**")
+        method_treble = build_method_of_victory_treble(method_predictions, method_passed)
+        if method_treble:
+            for leg in method_treble["legs"]:
+                st.caption(f"{leg['Selection']} · {leg['Fight']} · {leg['Model probability'] * 100:.1f}%")
+            st.markdown(f"Combined model estimate: **{method_treble['probability'] * 100:.1f}%**")
+            st.caption("Model-only treble. The current odds feed does not provide verified method-of-victory prices, so no combined odds or expected value is claimed.")
+        elif not method_passed:
+            st.caption("Unavailable: the method model has not passed its benchmark checks.")
+        else:
+            st.caption("Not enough separate bouts have usable method predictions for a treble.")
 
 
 def best_bet_rows(odds_events, bouts, winner_predictions, aux_predictions, winner_passed, round_metrics):
@@ -265,7 +311,8 @@ try:
     st.caption("Round totals: only lines whose model passed its own untouched-test benchmark are considered.")
 
     rows = best_bet_rows(odds_events, card["bouts"], winner_predictions, aux_predictions, winner_passed, round_metrics)
-    render_betting_sidebar(rows, card["name"])
+    method_passed = bool(aux_metrics.get("method", {}).get("passed"))
+    render_betting_sidebar(rows, card["name"], aux_predictions, method_passed)
     if not rows:
         st.info("No selections currently meet the value rules. The app will not force a bet.")
     else:
