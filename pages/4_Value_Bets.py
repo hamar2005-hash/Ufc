@@ -118,57 +118,59 @@ def build_method_of_victory_treble(method_predictions, method_passed):
         combined_probability *= pick["Model probability"]
     return {"legs": selected, "probability": combined_probability}
 
-def render_betting_sidebar(rows, card_name, method_predictions, method_passed):
-    """Show concise singles and 2/3-leg value parlays in the app sidebar."""
-    with st.sidebar:
-        st.divider()
-        st.subheader("Value bets")
-        st.caption(card_name)
-        if not rows:
-            st.info("No qualifying singles or parlays right now.")
-            return
+def render_betting_section(rows, card_name, method_predictions, method_passed):
+    """Render singles and suggested parlays in the main Value Bets page."""
+    st.divider()
+    st.subheader("Betting selections")
+    st.caption(f"Selections for {card_name}. Only picks that pass the model and price filters are shown.")
 
+    if rows:
         singles = sorted(rows, key=lambda item: (item["EV per £1"], item["Edge"]), reverse=True)
-        st.markdown("**Single bets**")
-        for index, pick in enumerate(singles[:5], start=1):
-            st.markdown(
-                f"**{index}. {pick['Selection']}**  \n"
-                f"{pick['Market']} · {pick['Fight']}  \n"
-                f"Odds **{pick['Best odds']:.2f}** · Edge **+{pick['Edge'] * 100:.1f} pp**  \n"
-                f"Est. EV **£{pick['EV per £1']:+.2f} / £1**"
-            )
-            st.caption(pick["Bookmaker"])
+        st.markdown("#### Top single bets")
+        single_frame = pd.DataFrame(singles[:10]).rename(columns={"Selection": "Pick"})
+        single_frame["Model probability"] = (single_frame["Model probability"] * 100).map(lambda x: f"{x:.1f}%")
+        single_frame["Market probability"] = (single_frame["Market probability"] * 100).map(lambda x: f"{x:.1f}%")
+        single_frame["Edge"] = (single_frame["Edge"] * 100).map(lambda x: f"+{x:.1f} pp")
+        single_frame["Best odds"] = single_frame["Best odds"].map(lambda x: f"{x:.2f}")
+        single_frame["EV per £1"] = single_frame["EV per £1"].map(lambda x: f"£{x:+.2f}")
+        st.dataframe(single_frame, use_container_width=True, hide_index=True)
 
-        st.divider()
-        st.markdown("**Suggested parlays**")
-        for leg_count in (2, 3):
-            parlays = build_parlay_candidates(singles, leg_count)
-            if not parlays:
-                st.caption(f"No qualifying {leg_count}-leg parlay available.")
-                continue
-            parlay = parlays[0]
-            st.markdown(f"**{leg_count}-leg · {parlay['odds']:.2f} combined odds**")
-            for leg in parlay["legs"]:
-                st.caption(f"• {leg['Selection']} | {leg['Fight']} | {leg['Best odds']:.2f}")
-            st.caption(
-                f"Estimated chance {parlay['probability'] * 100:.1f}% · "
-                f"Model EV £{parlay['ev']:+.2f} per £1"
-            )
-        st.caption("Value-parlay probabilities multiply leg probabilities and assume independent fight outcomes. Estimates are not guarantees or staking advice.")
+        st.markdown("#### Suggested parlays")
+        parlay_columns = st.columns(2)
+        for column, leg_count in zip(parlay_columns, (2, 3)):
+            with column:
+                parlays = build_parlay_candidates(singles, leg_count)
+                st.markdown(f"**{leg_count}-leg parlay**")
+                if not parlays:
+                    st.caption(f"No qualifying {leg_count}-leg parlay is available.")
+                    continue
+                parlay = parlays[0]
+                st.metric("Combined odds", f"{parlay['odds']:.2f}")
+                for index, leg in enumerate(parlay["legs"], start=1):
+                    st.write(f"{index}. **{leg['Selection']}**")
+                    st.caption(f"{leg['Fight']} · {leg['Best odds']:.2f} · {leg['Bookmaker']}")
+                st.caption(
+                    f"Estimated chance {parlay['probability'] * 100:.1f}% · "
+                    f"Model EV £{parlay['ev']:+.2f} per £1"
+                )
+        st.caption("Parlay probabilities multiply leg probabilities and assume independent fight outcomes. Estimates are not guarantees or staking advice.")
+    else:
+        st.info("No selections currently meet the value rules. The app will not force a bet.")
 
-        st.divider()
-        st.markdown("**3-leg method of victory**")
-        method_treble = build_method_of_victory_treble(method_predictions, method_passed)
-        if method_treble:
-            for leg in method_treble["legs"]:
-                st.caption(f"{leg['Selection']} · {leg['Fight']} · {leg['Model probability'] * 100:.1f}%")
-            st.markdown(f"Combined model estimate: **{method_treble['probability'] * 100:.1f}%**")
-            st.caption("Model-only treble. The current odds feed does not provide verified method-of-victory prices, so no combined odds or expected value is claimed.")
-        elif not method_passed:
-            st.caption("Unavailable: the method model has not passed its benchmark checks.")
-        else:
-            st.caption("Not enough separate bouts have usable method predictions for a treble.")
+    st.markdown("#### 3-leg method-of-victory treble")
+    method_treble = build_method_of_victory_treble(method_predictions, method_passed)
+    if method_treble:
+        for index, leg in enumerate(method_treble["legs"], start=1):
+            st.write(f"{index}. **{leg['Selection']}**")
+            st.caption(f"{leg['Fight']} · Model probability {leg['Model probability'] * 100:.1f}%")
+        st.metric("Combined model estimate", f"{method_treble['probability'] * 100:.1f}%")
+        st.caption("Model-only treble. The current odds feed does not provide verified method-of-victory prices, so no combined odds or expected value is claimed.")
+    elif not method_passed:
+        st.caption("Unavailable: the method model has not passed its benchmark checks.")
+    else:
+        st.caption("Not enough separate bouts have usable method predictions for a treble.")
 
+    st.caption("Research tool only. Model estimates are uncertain. No stake is recommended or placed automatically.")
 
 def best_bet_rows(odds_events, bouts, winner_predictions, aux_predictions, winner_passed, round_metrics):
     prediction_lookup = {}
@@ -312,18 +314,8 @@ try:
 
     rows = best_bet_rows(odds_events, card["bouts"], winner_predictions, aux_predictions, winner_passed, round_metrics)
     method_passed = bool(aux_metrics.get("method", {}).get("passed"))
-    render_betting_sidebar(rows, card["name"], aux_predictions, method_passed)
-    if not rows:
-        st.info("No selections currently meet the value rules. The app will not force a bet.")
-    else:
-        frame = pd.DataFrame(rows).sort_values(["EV per £1", "Edge"], ascending=False).drop_duplicates(["Fight", "Selection"]).head(10).copy()
-        frame["Model probability"] = (frame["Model probability"] * 100).map(lambda x: f"{x:.1f}%")
-        frame["Market probability"] = (frame["Market probability"] * 100).map(lambda x: f"{x:.1f}%")
-        frame["Edge"] = (frame["Edge"] * 100).map(lambda x: f"+{x:.1f} pp")
-        frame["Best odds"] = frame["Best odds"].map(lambda x: f"{x:.2f}")
-        frame["EV per £1"] = frame["EV per £1"].map(lambda x: f"£{x:+.2f}")
-        st.dataframe(frame.rename(columns={"Selection": "Pick"}), use_container_width=True, hide_index=True)
-        st.caption("A selection must show at least a 5 percentage-point edge over the no-vig UK bookmaker consensus and positive expected value at the best available price. Maximum 10 picks. Prices are snapshots and can move.")
+    render_betting_section(rows, card["name"], aux_predictions, method_passed)
+    st.caption("A single qualifies only with at least a 5 percentage-point edge over the no-vig UK bookmaker consensus and positive expected value at the best available price. Maximum 10 singles. Prices are snapshots and can move.")
 
     st.divider()
     st.subheader("How the value filter works")
