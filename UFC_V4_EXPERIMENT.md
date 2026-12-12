@@ -47,3 +47,23 @@ log-loss and Brier-score differences versus V2 and V3, confidence-band sample
 sizes and accuracy, monthly comparisons, and recent FightStats match rates.
 The recent holdout must contain at least 200 fights. These are predictive
 metrics only and do not establish betting profitability.
+
+## V4.5 hybrid experiment
+
+`tests/run_v45_hybrid_audit.py` evaluates a V4.5 challenger without
+changing V4's feature set or app integration. It tests V4's existing
+calibrated probabilities against V5-style raw and Platt-calibrated candidates,
+using V5's inner chronological regularisation selection. A blend weight and
+candidate method are selected only on a separate pre-holdout validation
+period. The chosen blend is then evaluated on two non-overlapping untouched
+365-day periods: 2024-11-22 to 2025-11-21 and 2025-11-22 to 2026-11-21.
+
+Each fold has separate chronological model-fit, calibration, blend-selection
+and holdout periods. The report includes accuracy, balanced accuracy, Brier,
+log loss, calibration error, confidence bands and paired bootstrap intervals
+for the hybrid versus V4. Isotonic is excluded because prior V5 tests did not
+show a reliable benefit. No new fighter-stat features are added; V4's
+striking/grappling feature set remains unchanged.
+
+V4.5 is an isolated experiment. It is not promoted or connected to the app,
+and results do not establish betting profitability.
