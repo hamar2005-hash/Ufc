@@ -33,3 +33,17 @@ and log loss. A small accuracy gain is insufficient if probability quality
 gets worse.
 
 This remains a research model, not evidence of a profitable betting edge.
+
+## Strict recent-window audit
+
+CI also runs `tests/run_v4_recent_audit.py`. It reserves the newest 365 days
+of available decisive fights as a separate holdout. Training and calibration
+use only earlier event dates; the older test partition from the historical
+split is discarded. V2, V3 and V4 are fit and calibrated on the same earlier
+data, then compared on the same recent fights.
+
+The report includes paired bootstrap 95% intervals for V4's accuracy,
+log-loss and Brier-score differences versus V2 and V3, confidence-band sample
+sizes and accuracy, monthly comparisons, and recent FightStats match rates.
+The recent holdout must contain at least 200 fights. These are predictive
+metrics only and do not establish betting profitability.
