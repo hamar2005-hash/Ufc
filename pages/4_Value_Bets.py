@@ -1,4 +1,4 @@
-from datetime import datetime
+from itertools import combinations
 from io import BytesIO
 import os
 
@@ -61,6 +61,67 @@ def load_odds(api_key):
 
 def fighter_key(name):
     return " ".join("".join(ch.lower() if ch.isalnum() else " " for ch in str(name)).split())
+
+
+def build_parlay_candidates(rows, leg_count):
+    """Build small parlays with no more than one selection from each fight."""
+    candidates = []
+    for legs in combinations(rows, leg_count):
+        if len({leg["Fight"] for leg in legs}) != leg_count:
+            continue
+        combined_odds = 1.0
+        combined_probability = 1.0
+        for leg in legs:
+            combined_odds *= float(leg["Best odds"])
+            combined_probability *= float(leg["Model probability"])
+        expected_value = combined_probability * combined_odds - 1
+        if expected_value > 0:
+            candidates.append({
+                "legs": legs,
+                "odds": combined_odds,
+                "probability": combined_probability,
+                "ev": expected_value,
+            })
+    return sorted(candidates, key=lambda item: item["ev"], reverse=True)
+
+
+def render_betting_sidebar(rows, card_name):
+    """Show concise singles and 2/3-leg value parlays in the app sidebar."""
+    with st.sidebar:
+        st.divider()
+        st.subheader("Value bets")
+        st.caption(card_name)
+        if not rows:
+            st.info("No qualifying singles or parlays right now.")
+            return
+
+        singles = sorted(rows, key=lambda item: (item["EV per £1"], item["Edge"]), reverse=True)
+        st.markdown("**Single bets**")
+        for index, pick in enumerate(singles[:5], start=1):
+            st.markdown(
+                f"**{index}. {pick['Selection']}**  \\n"
+                f"{pick['Market']} · {pick['Fight']}  \\n"
+                f"Odds **{pick['Best odds']:.2f}** · Edge **+{pick['Edge'] * 100:.1f} pp**  \\n"
+                f"Est. EV **£{pick['EV per £1']:+.2f} / £1**"
+            )
+            st.caption(pick["Bookmaker"])
+
+        st.divider()
+        st.markdown("**Suggested parlays**")
+        for leg_count in (2, 3):
+            parlays = build_parlay_candidates(singles, leg_count)
+            if not parlays:
+                st.caption(f"No qualifying {leg_count}-leg parlay available.")
+                continue
+            parlay = parlays[0]
+            st.markdown(f"**{leg_count}-leg · {parlay['odds']:.2f} combined odds**")
+            for leg in parlay["legs"]:
+                st.caption(f"• {leg['Selection']} | {leg['Fight']} | {leg['Best odds']:.2f}")
+            st.caption(
+                f"Estimated chance {parlay['probability'] * 100:.1f}% · "
+                f"Model EV £{parlay['ev']:+.2f} per £1"
+            )
+        st.caption("Parlay probabilities multiply leg probabilities and assume independent fight outcomes. Estimates are not guarantees or staking advice.")
 
 
 def best_bet_rows(odds_events, bouts, winner_predictions, aux_predictions, winner_passed, round_metrics):
@@ -204,6 +265,7 @@ try:
     st.caption("Round totals: only lines whose model passed its own untouched-test benchmark are considered.")
 
     rows = best_bet_rows(odds_events, card["bouts"], winner_predictions, aux_predictions, winner_passed, round_metrics)
+    render_betting_sidebar(rows, card["name"])
     if not rows:
         st.info("No selections currently meet the value rules. The app will not force a bet.")
     else:
