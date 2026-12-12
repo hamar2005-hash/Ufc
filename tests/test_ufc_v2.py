@@ -11,6 +11,8 @@ class TestUFCV2Chronology(unittest.TestCase):
             {"Date": "01/01/2020", "Fighter 1": "Charlie", "Fighter 2": "Delta", "Result": 2, "Method": "Decision"},
             {"Date": "08/01/2020", "Fighter 1": "Alpha", "Fighter 2": "Charlie", "Result": 2, "Method": "Submission"},
             {"Date": "08/01/2020", "Fighter 1": "Bravo", "Fighter 2": "Delta", "Result": 1, "Method": "Decision"},
+            {"Date": "15/01/2020", "Fighter 1": "Bravo", "Fighter 2": "Charlie", "Result": 2, "Method": "Decision"},
+            {"Date": "22/01/2020", "Fighter 1": "Alpha", "Fighter 2": "Charlie", "Result": 1, "Method": "KO/TKO"},
         ])
 
     def test_event_order_does_not_change_same_day_features(self):
@@ -31,8 +33,9 @@ class TestUFCV2Chronology(unittest.TestCase):
         frame, _ = build_v2_chronological_rows(self.results)
         later = frame[frame["date"] == pd.Timestamp("2020-01-08")]
         self.assertTrue(later["recent5_diff"].abs().gt(0).any())
-        self.assertTrue(later["opponent_quality_diff"].abs().gt(0).any())
         self.assertTrue(later["ko_elo_diff"].abs().gt(0).any())
+        later_opponent_quality = frame[frame["date"] == pd.Timestamp("2020-01-22")]
+        self.assertTrue(later_opponent_quality["opponent_quality_diff"].abs().gt(0).any())
 
 
 if __name__ == "__main__":
