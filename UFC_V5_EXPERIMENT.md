@@ -42,3 +42,18 @@ does not materially damage discrimination or confidence ordering.
 
 This is a predictive calibration experiment, not a betting ROI test. V5 is
 not integrated into the app and is not promoted by this work.
+
+## Independent second holdout
+
+A second validation is run on the adjacent prior-year period, 2024-11-22
+through 2025-11-21. This period does not overlap the original V5 holdout
+(2025-11-22 through 2026-11-21). For this second test, model training,
+chronological regularisation selection and probability calibration all use
+only fights dated before 2024-11-22.
+
+The primary comparison is V5 raw probabilities against the existing V4
+pipeline on exactly the same second holdout. It reports accuracy, balanced
+accuracy, Brier score, log loss, 10-bin expected calibration error,
+confidence-band results and paired bootstrap intervals for Brier/log-loss
+differences. This is an independent temporal validation, not an ROI test.
+V5 remains isolated and is not promoted or integrated into the app.
