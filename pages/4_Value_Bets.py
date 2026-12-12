@@ -64,9 +64,17 @@ def fighter_key(name):
 
 
 def build_parlay_candidates(rows, leg_count):
-    """Build small parlays with no more than one selection from each fight."""
+    """Build conservative parlays from qualifying singles, favouring hit probability."""
     candidates = []
-    for legs in combinations(rows, leg_count):
+    # Parlays are inherently high variance. Require each leg to be a reasonably
+    # likely outcome and impose a minimum combined model probability.
+    min_leg_probability = 0.60
+    min_combined_probability = 0.35 if leg_count == 2 else 0.25
+    eligible_rows = [
+        row for row in rows
+        if float(row["Model probability"]) >= min_leg_probability
+    ]
+    for legs in combinations(eligible_rows, leg_count):
         if len({leg["Fight"] for leg in legs}) != leg_count:
             continue
         combined_odds = 1.0
@@ -75,14 +83,15 @@ def build_parlay_candidates(rows, leg_count):
             combined_odds *= float(leg["Best odds"])
             combined_probability *= float(leg["Model probability"])
         expected_value = combined_probability * combined_odds - 1
-        if expected_value > 0:
+        if combined_probability >= min_combined_probability and expected_value > 0:
             candidates.append({
                 "legs": legs,
                 "odds": combined_odds,
                 "probability": combined_probability,
                 "ev": expected_value,
             })
-    return sorted(candidates, key=lambda item: item["ev"], reverse=True)
+    # Prefer the combination most likely to land, not the biggest theoretical EV.
+    return sorted(candidates, key=lambda item: (item["probability"], item["ev"]), reverse=True)
 
 
 def build_method_of_victory_treble(method_predictions, winner_predictions, method_passed):
@@ -168,14 +177,15 @@ def render_betting_section(rows, card_name, method_predictions, winner_predictio
         single_frame["EV per £1"] = single_frame["EV per £1"].map(lambda x: f"£{x:+.2f}")
         st.dataframe(single_frame, use_container_width=True, hide_index=True)
 
-        st.markdown("#### Suggested parlays")
+        st.markdown("#### Higher-probability parlays")
+        st.caption("Only combinations with at least 60% model probability on every leg, a minimum combined estimate, and positive estimated value are shown. The highest combined probability ranks first.")
         parlay_columns = st.columns(2)
         for column, leg_count in zip(parlay_columns, (2, 3)):
             with column:
                 parlays = build_parlay_candidates(singles, leg_count)
-                st.markdown(f"**{leg_count}-leg parlay**")
+                st.markdown(f"**{leg_count}-leg · higher-probability**")
                 if not parlays:
-                    st.caption(f"No qualifying {leg_count}-leg parlay is available.")
+                    st.caption(f"No {leg_count}-leg combination meets the probability and value filters. Better to show no parlay than force one.")
                     continue
                 parlay = parlays[0]
                 st.metric("Combined odds", f"{parlay['odds']:.2f}")
@@ -186,7 +196,7 @@ def render_betting_section(rows, card_name, method_predictions, winner_predictio
                     f"Estimated chance {parlay['probability'] * 100:.1f}% · "
                     f"Model EV £{parlay['ev']:+.2f} per £1"
                 )
-        st.caption("Parlay probabilities multiply leg probabilities and assume independent fight outcomes. Estimates are not guarantees or staking advice.")
+        st.caption("Parlay probabilities multiply leg probabilities and assume independent fight outcomes. This is an approximation, not a validated joint model. Parlays remain high-risk and the probability thresholds do not make them safe bets.")
     else:
         st.info("No selections currently meet the value rules. The app will not force a bet.")
 
