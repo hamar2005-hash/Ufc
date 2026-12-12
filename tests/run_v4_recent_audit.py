@@ -13,7 +13,7 @@ from sklearn.metrics import (
     accuracy_score, balanced_accuracy_score, brier_score_loss, log_loss,
 )
 
-from ufc_v2 import V2_FEATURES, _chronological_split, _fit_calibrated, fighter_key
+from ufc_v2 import V2_FEATURES, _fit_calibrated, fighter_key
 from ufc_v3 import V3_FEATURES
 from ufc_v4 import V4_FEATURES, _normalise_stats, build_v4_chronological_rows
 
@@ -102,12 +102,16 @@ def main():
     if prior.date.nunique() < 20:
         raise ValueError("Not enough earlier event dates to train and calibrate a recent-window model.")
 
-    # The older chronological test partition is deliberately discarded. Only
-    # the earlier train and calibration partitions are used before the recent
-    # 365-day holdout, so no recent outcomes influence fitting or calibration.
-    train, calibration, _unused_older_test = _chronological_split(prior)
-    if recent.target.nunique() != 2:
-        raise ValueError("Recent holdout must contain both winner classes.")
+    # Use every pre-holdout event date: earliest 80% for fitting and latest
+    # 20% for calibration. The newest 365 days remain completely untouched.
+    prior_dates = pd.Index(prior.date.drop_duplicates().sort_values())
+    split_at = max(1, min(int(len(prior_dates) * 0.80), len(prior_dates) - 1))
+    train_end = prior_dates[split_at - 1]
+    train = prior[prior.date <= train_end].copy()
+    calibration = prior[prior.date > train_end].copy()
+    if (train.empty or calibration.empty or train.target.nunique() != 2
+            or calibration.target.nunique() != 2 or recent.target.nunique() != 2):
+        raise ValueError("Train, calibration and recent holdout must each contain both winner classes.")
 
     features = {"v2": V2_FEATURES, "v3": V3_FEATURES, "v4": V4_FEATURES}
     models, probabilities, metrics = {}, {}, {}
