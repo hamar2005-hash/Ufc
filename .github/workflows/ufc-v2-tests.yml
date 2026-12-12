@@ -41,3 +41,5 @@ jobs:
         run: python -m unittest tests.test_ufc_v5 -v
       - name: Compare V5 calibration on untouched recent holdout
         run: python tests/run_v5_calibration_audit.py
+      - name: Validate V5 raw probabilities on a second independent prior-year holdout
+        run: python tests/run_v5_second_holdout_audit.py
