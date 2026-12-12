@@ -43,3 +43,5 @@ jobs:
         run: python tests/run_v5_calibration_audit.py
       - name: Validate V5 raw probabilities on a second independent prior-year holdout
         run: python tests/run_v5_second_holdout_audit.py
+      - name: Test V4.5 hybrid with V5 selection and calibration on two untouched holdouts
+        run: python tests/run_v45_hybrid_audit.py
