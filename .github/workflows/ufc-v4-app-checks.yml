@@ -23,6 +23,6 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Compile V4 app integration
-        run: python -m py_compile app.py ufc_v4.py ufc_v3.py ufc_v2.py
+        run: python -m py_compile app.py pages/4_Value_Bets.py ufc_v4.py ufc_v3.py ufc_v2.py
       - name: Run V4 chronology regression tests
         run: python -m unittest tests.test_ufc_v4 -v
