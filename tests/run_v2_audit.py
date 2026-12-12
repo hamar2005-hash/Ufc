@@ -96,7 +96,7 @@ def group_metrics(name, group, probabilities):
     if len(group) < 25:
         return None
     y = group.target.to_numpy()
-    p = np.clip(probabilities[group.index.to_numpy()], 1e-6, 1 - 1e-6)
+    p = np.clip(probabilities.loc[group.index].to_numpy(), 1e-6, 1 - 1e-6)
     return {
         "group": str(name),
         "fights": int(len(group)),
@@ -111,7 +111,7 @@ def main():
     frame, _snapshot = build_v2_chronological_rows(raw)
     train, cal, test = _chronological_split(frame)
     model, model_metrics = _fit_calibrated(train, cal, test, V2_FEATURES)
-    probabilities = model.predict_proba(test[V2_FEATURES])[:, 1]
+    probabilities = pd.Series(model.predict_proba(test[V2_FEATURES])[:, 1], index=test.index)
 
     feature_report = {}
     for feature in V2_FEATURES:
