@@ -105,10 +105,22 @@ def build_v46_chronological_rows(results, fight_stats):
                     "opp_adj_takedown_accuracy": float(np.clip(adj_td, 0.0, 1.0)),
                 }
 
+            # Current-bout features use only adjusted performances from
+            # earlier event dates. Current FightStats are held for later.
+            hist_adj_a = {
+                metric: _weighted_mean(adjusted_history[a], metric, day, 0.0)
+                for metric in V46_ADJUSTED_METRICS
+            }
+            hist_adj_b = {
+                metric: _weighted_mean(adjusted_history[b], metric, day, 0.0)
+                for metric in V46_ADJUSTED_METRICS
+            }
+            adjusted_rows.append({
+                name + "_diff": float(hist_adj_a[name] - hist_adj_b[name])
+                for name in V46_ADJUSTED_METRICS
+            })
             adj_a = adjusted(row_a, prior_b, allowed_b, td_def_b)
             adj_b = adjusted(row_b, prior_a, allowed_a, td_def_a)
-            adjusted_rows.append(adj_a)
-            adjusted_rows.append(adj_b)
             pending.append((a, b, row_a, row_b, adj_a, adj_b))
 
         # No stats from this event date enter features for another bout on
@@ -124,13 +136,9 @@ def build_v46_chronological_rows(results, fight_stats):
                 adj = adj_a if fighter == a else adj_b
                 adjusted_history[fighter].append((day, adj))
 
-    # Rebuild row-wise differences in the same stable order as V4's output.
-    rows = []
-    for i in range(0, len(adjusted_rows), 2):
-        a, b = adjusted_rows[i], adjusted_rows[i + 1]
-        rows.append({name + "_diff": float(a[name] - b[name]) for name in V46_ADJUSTED_METRICS})
+    # Rows were generated before current-event FightStats were added.
     frame = v4_frame.copy()
-    adjusted_frame = pd.DataFrame(rows)
+    adjusted_frame = pd.DataFrame(adjusted_rows)
     for column in adjusted_frame:
         frame[column] = adjusted_frame[column].to_numpy()
     final_snapshot = {}
