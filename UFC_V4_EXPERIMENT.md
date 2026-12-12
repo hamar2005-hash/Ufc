@@ -67,3 +67,19 @@ striking/grappling feature set remains unchanged.
 
 V4.5 is an isolated experiment. It is not promoted or connected to the app,
 and results do not establish betting profitability.
+
+## V4.6 opponent-adjusted performance experiment
+
+`ufc_v46.py` adds three historical features to V4: opponent-adjusted significant
+strikes landed per minute, opponent-adjusted significant-strike differential,
+and opponent-adjusted takedown accuracy. Each prior performance is normalized
+against the opponent's pre-fight strike allowance/output or takedown defence.
+The league reference values are updated only from earlier event dates. Current
+bout statistics are added to adjusted histories only after all bouts on the
+same event date have been featurised.
+
+`tests/run_v46_audit.py` compares V4 and V4.6 on the same two untouched
+chronological windows used in the V4.5 experiment. Each model receives identical
+training and calibration partitions within a window. Paired bootstrap intervals
+are reported for accuracy, Brier score and log loss. The experiment remains
+isolated from the app and does not establish betting profitability.
