@@ -133,7 +133,12 @@ def load_upcoming_ufc_cards(week_key):
 
 
 
-# Prepare the model before rendering the top-of-page card and betting sections.
+# Clear any model retained from the previous app version before the first card forecast.
+if st.session_state.get("ufc_model_version") != "V4":
+    for _key in ("ufc_trained", "ufc_model", "ufc_snapshot", "ufc_metrics"):
+        st.session_state.pop(_key, None)
+
+# Prepare the V4 model before rendering the top-of-page card and betting sections.
 try:
     results = load_dataset(DATA_FILES["Fight results"])
     if not st.session_state.get("ufc_trained"):
@@ -773,9 +778,6 @@ else:
     st.info("No live prediction record yet. The tracker will start saving full-card predictions automatically when the next card is available and predictions are generated before the event starts.")
 
 # Automatically prepare the V4 winner model after the historical feed loads.
-if st.session_state.get("ufc_model_version") != "V4":
-    for _key in ("ufc_trained", "ufc_model", "ufc_snapshot", "ufc_metrics"):
-        st.session_state.pop(_key, None)
 if "results" in locals() and not st.session_state.get("ufc_trained"):
     try:
         import ufc_v4
