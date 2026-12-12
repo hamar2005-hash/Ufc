@@ -99,9 +99,9 @@ def render_betting_sidebar(rows, card_name):
         st.markdown("**Single bets**")
         for index, pick in enumerate(singles[:5], start=1):
             st.markdown(
-                f"**{index}. {pick['Selection']}**  \\n"
-                f"{pick['Market']} · {pick['Fight']}  \\n"
-                f"Odds **{pick['Best odds']:.2f}** · Edge **+{pick['Edge'] * 100:.1f} pp**  \\n"
+                f"**{index}. {pick['Selection']}**  \n"
+                f"{pick['Market']} · {pick['Fight']}  \n"
+                f"Odds **{pick['Best odds']:.2f}** · Edge **+{pick['Edge'] * 100:.1f} pp**  \n"
                 f"Est. EV **£{pick['EV per £1']:+.2f} / £1**"
             )
             st.caption(pick["Bookmaker"])
