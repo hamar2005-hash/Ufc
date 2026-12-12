@@ -85,28 +85,61 @@ def build_parlay_candidates(rows, leg_count):
     return sorted(candidates, key=lambda item: item["ev"], reverse=True)
 
 
-def build_method_of_victory_treble(method_predictions, method_passed):
-    """Select the three strongest method predictions from different fights."""
+def build_method_of_victory_treble(method_predictions, winner_predictions, method_passed):
+    """Pair the predicted winner with the most likely bout method."""
     if not method_passed or method_predictions is None or method_predictions.empty:
         return None
+
+    winner_lookup = {}
+    winner_probability_lookup = {}
+    for _, winner_row in winner_predictions.iterrows():
+        bout = str(winner_row.get("Bout", ""))
+        names = bout.split(" vs ", 1)
+        predicted_winner = str(winner_row.get("Predicted winner", "")).strip()
+        if len(names) == 2 and predicted_winner:
+            key = tuple(sorted(fighter_key(name) for name in names))
+            winner_lookup[key] = predicted_winner
+            probability = pd.to_numeric(winner_row.get(f"{predicted_winner} win %"), errors="coerce")
+            if pd.notna(probability):
+                winner_probability_lookup[key] = float(probability) / 100
+
     method_columns = ("KO/TKO %", "Submission %", "Decision %")
     picks = []
     for _, row in method_predictions.iterrows():
-        available = {column: pd.to_numeric(row.get(column), errors="coerce") for column in method_columns}
-        available = {column: float(value) / 100 for column, value in available.items() if pd.notna(value)}
+        bout = str(row.get("Bout", ""))
+        names = bout.split(" vs ", 1)
+        if len(names) != 2:
+            continue
+        key = tuple(sorted(fighter_key(name) for name in names))
+        winner = winner_lookup.get(key)
+        winner_probability = winner_probability_lookup.get(key)
+        if not winner or winner_probability is None:
+            continue
+        available = {
+            column: pd.to_numeric(row.get(column), errors="coerce")
+            for column in method_columns
+        }
+        available = {
+            column: float(value) / 100
+            for column, value in available.items()
+            if pd.notna(value)
+        }
         if not available:
             continue
-        column, probability = max(available.items(), key=lambda item: item[1])
+        column, method_probability = max(available.items(), key=lambda item: item[1])
         picks.append({
-            "Fight": str(row.get("Bout", "")),
-            "Selection": column.removesuffix(" %"),
-            "Model probability": probability,
+            "Fight": bout,
+            "Fighter": winner,
+            "Method": column.removesuffix(" %"),
+            "Winner probability": winner_probability,
+            "Method probability": method_probability,
+            "Joint estimate": winner_probability * method_probability,
         })
-    picks.sort(key=lambda item: item["Model probability"], reverse=True)
-    selected = []
-    seen_fights = set()
+
+    picks.sort(key=lambda pick: pick["Joint estimate"], reverse=True)
+    selected, seen_fights = [], set()
     for pick in picks:
-        if pick["Fight"] and pick["Fight"] not in seen_fights:
+        if pick["Fight"] not in seen_fights:
             selected.append(pick)
             seen_fights.add(pick["Fight"])
         if len(selected) == 3:
@@ -115,10 +148,10 @@ def build_method_of_victory_treble(method_predictions, method_passed):
         return None
     combined_probability = 1.0
     for pick in selected:
-        combined_probability *= pick["Model probability"]
+        combined_probability *= pick["Joint estimate"]
     return {"legs": selected, "probability": combined_probability}
 
-def render_betting_section(rows, card_name, method_predictions, method_passed):
+def render_betting_section(rows, card_name, method_predictions, winner_predictions, method_passed):
     """Render singles and suggested parlays in the main Value Bets page."""
     st.divider()
     st.subheader("Betting selections")
@@ -158,13 +191,13 @@ def render_betting_section(rows, card_name, method_predictions, method_passed):
         st.info("No selections currently meet the value rules. The app will not force a bet.")
 
     st.markdown("#### 3-leg method-of-victory treble")
-    method_treble = build_method_of_victory_treble(method_predictions, method_passed)
+    method_treble = build_method_of_victory_treble(method_predictions, winner_predictions, method_passed)
     if method_treble:
         for index, leg in enumerate(method_treble["legs"], start=1):
-            st.write(f"{index}. **{leg['Selection']}**")
-            st.caption(f"{leg['Fight']} · Model probability {leg['Model probability'] * 100:.1f}%")
+            st.write(f"{index}. **{leg['Fighter']} to win by {leg['Method']}**")
+            st.caption(f"{leg['Fight']} · Winner model {leg['Winner probability'] * 100:.1f}% · Method model {leg['Method probability'] * 100:.1f}%")
         st.metric("Combined model estimate", f"{method_treble['probability'] * 100:.1f}%")
-        st.caption("Model-only treble. The current odds feed does not provide verified method-of-victory prices, so no combined odds or expected value is claimed.")
+        st.caption("Model-only treble. Each leg multiplies separate winner and method probabilities, an independence approximation rather than a directly validated joint probability. The current odds feed does not provide verified method-of-victory prices, so no combined odds or expected value is claimed.")
     elif not method_passed:
         st.caption("Unavailable: the method model has not passed its benchmark checks.")
     else:
@@ -314,7 +347,7 @@ try:
 
     rows = best_bet_rows(odds_events, card["bouts"], winner_predictions, aux_predictions, winner_passed, round_metrics)
     method_passed = bool(aux_metrics.get("method", {}).get("passed"))
-    render_betting_section(rows, card["name"], aux_predictions, method_passed)
+    render_betting_section(rows, card["name"], aux_predictions, winner_predictions, method_passed)
     st.caption("A single qualifies only with at least a 5 percentage-point edge over the no-vig UK bookmaker consensus and positive expected value at the best available price. Maximum 10 singles. Prices are snapshots and can move.")
 
     st.divider()
